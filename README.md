@@ -91,12 +91,14 @@ GitHubへ送信するjsonの `display.attributes` に、各列を1属性とし�
   - `syncEventsToCalendar` / `clearAllCalendarEvents` / `updateJsonAndPublish` / `setupTrigger` / `removeTrigger`
 - `calendar_sheet.gs`
   - 「予定表」シートの列定義、行パース済みデータに基づくカレンダー同期処理を担当します。
+- `calendar_sheet_validation.js`
+  - 予定表入力のパースとバリデーションを担当します。
 - `event_sheet.gs`
   - 「イベント」シートの読み取り、display/attributes 生成、イベント名重複検証を担当します。
+- `event_sheet_validation.js`
+  - イベント入力のバリデーションを担当します。
 - `publish.gs`
   - JSON生成、GitHub公開、アップロードトリガー操作を担当します。
-- `validation.js`
-  - 予定表入力のパースとバリデーションを担当します。
 - `logger.js`
   - `log()` と `flushLogToSheet()` によるバッファリングログ出力を担当します。
 - `appConfig.js`
