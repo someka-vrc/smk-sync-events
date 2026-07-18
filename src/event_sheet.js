@@ -31,6 +31,7 @@ function loadEventMasterContext_() {
     ? eventsSheet.getRange(EVENT_MASTER_DATA_START_ROW, 1, eventsSheet.getLastRow() - EVENT_MASTER_DATA_START_ROW + 1, lastColumn).getValues()
     : [];
   validateEventTitles_(eventsRows);
+  validateEventPairColumnsAndRows_(eventColumns, eventsRows);
   const eventMap = {};
   eventsRows.forEach(function (row) {
     const key = row[0] == null ? "" : String(row[0]).trim();
