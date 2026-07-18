@@ -47,7 +47,7 @@ function validateEventPairColumnsAndRows_(eventColumns, eventsRows) {
     errorMessages.forEach(function (message) {
       log("  " + message);
     });
-    throw new Error("イベントシートのURL/X項目に入力不備があります。ログを確認してください。");
+    throwInputValidationError_();
   }
 }
 

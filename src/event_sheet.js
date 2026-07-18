@@ -158,6 +158,7 @@ function validateEventTitles_(eventsRows) {
     return titleCountMap[title] > 1;
   });
   if (duplicateTitles.length > 0) {
-    throw new Error("イベント名列に重複があります。" + duplicateTitles.join(", "));
+    log("  イベント名列に重複があります。" + duplicateTitles.join(", "));
+    throwInputValidationError_();
   }
 }

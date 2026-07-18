@@ -1,5 +1,32 @@
 const UPDATE_JSON_TRIGGER_HANDLER = "updateJsonAndPublish";
 
+/** 補助関数: 公開処理前にイベント/予定表シートを検証する */
+function validatePublishInputs_() {
+  loadEventMasterContext_();
+
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) {
+    throw "スプレッドシートが見つかりません。";
+  }
+
+  const calendarSheet = book.getSheetByName(CALENDAR_SHEET_NAME);
+  if (!calendarSheet) {
+    throw "予定表シートが見つかりません。";
+  }
+
+  const lastRow = calendarSheet.getLastRow();
+  const rows = lastRow > 1
+    ? calendarSheet.getRange(2, 1, lastRow - 1, COLS_SIZE).getValues()
+    : [];
+  const backgroundContext = resetCalendarValidationBackgrounds_(calendarSheet);
+  const parsedRows = parseCalendarRows_(rows);
+  const hasValidationError = validateParsedCalendarRows_(parsedRows, backgroundContext.backgrounds, "#ffcfc9");
+  backgroundContext.dataRange.setBackgrounds(backgroundContext.backgrounds);
+  if (hasValidationError) {
+    throwInputValidationError_();
+  }
+}
+
 /** 補助関数: JSON文字列を組み立てる */
 function buildUpcomingJson_(events) {
   const master = loadEventMasterContext_();

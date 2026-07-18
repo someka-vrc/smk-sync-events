@@ -36,30 +36,26 @@ function loadCalendarSyncContext_(config) {
   }
 
   const data = sheet.getRange(2, 1, lastRow - 1, COLS_SIZE).getValues();
-  const backgrounds = new Array(MAX_ROWS).fill(null)
-    .map(function () { return new Array(COLS_SIZE).fill(null); });
-  const dataRange = sheet.getRange(2, 1, MAX_ROWS, COLS_SIZE);
-  dataRange.setBackgrounds(backgrounds);
-
-  const eventMaster = loadEventMasterContext_();
+  const backgroundContext = resetCalendarValidationBackgrounds_(sheet);
+  const bgError = "#ffcfc9";
+  const parsedRows = parseCalendarRows_(data);
+  const hasValidationError = validateParsedCalendarRows_(parsedRows, backgroundContext.backgrounds, bgError);
 
   return {
     sheet: sheet,
-    data: data,
-    dataRange: dataRange,
-    backgrounds: backgrounds,
-    eventColumns: eventMaster.eventColumns,
-    eventMap: eventMaster.eventMap,
-    bgError: "#ffcfc9",
+    parsedRows: parsedRows,
+    dataRange: backgroundContext.dataRange,
+    backgrounds: backgroundContext.backgrounds,
+    hasValidationError: hasValidationError,
     calendarId: config.calendarId
   };
 }
 
 /** 補助関数: 予定表データ全行を処理し予定ID列へ書き戻す、予定ID配列を作成する */
-function syncScheduleRows_(rows, syncContext, timeZone) {
+function syncScheduleRows_(parsedRows, syncContext, timeZone) {
   const eventIds = [];
-  rows.forEach(function (row, index) {
-    eventIds.push(syncScheduleRow_(row, index, syncContext, timeZone));
+  parsedRows.forEach(function (parsedRow, index) {
+    eventIds.push(syncScheduleRow_(parsedRow, index, syncContext, timeZone));
   });
   return eventIds;
 }
@@ -73,8 +69,7 @@ function saveEventIdsToSheet_(sheet, eventIds) {
 }
 
 /** 補助関数: 予定表の1行を処理し、予定ID列へ書き戻す予定IDを返す */
-function syncScheduleRow_(row, index, syncContext, timeZone) {
-  const parsedRow = parseCalendarRow_(row);
+function syncScheduleRow_(parsedRow, index, syncContext, timeZone) {
   const rowNumber = index + 2;
 
   if (parsedRow.deleteFlag === "削除") {
@@ -85,11 +80,6 @@ function syncScheduleRow_(row, index, syncContext, timeZone) {
 
   if (!parsedRow.eventTitle) {
     return [""];
-  }
-
-  const isValidRow = validateParsedRow_(parsedRow, index, syncContext.backgrounds, syncContext.bgError);
-  if (!isValidRow) {
-    return [parsedRow.calendarEventId || ""];
   }
 
   const description = buildEventDescriptionFromMaster_(parsedRow.eventTitle, syncContext.eventMap, syncContext.eventColumns);

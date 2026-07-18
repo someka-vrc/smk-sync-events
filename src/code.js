@@ -14,7 +14,15 @@ function syncEventsToCalendar() {
     dataRange = syncContext.dataRange;
     backgrounds = syncContext.backgrounds;
 
-    const eventIds = syncScheduleRows_(syncContext.data, syncContext, timeZone);
+    if (syncContext.hasValidationError) {
+      throwInputValidationError_();
+    }
+
+    const eventMaster = loadEventMasterContext_();
+    syncContext.eventColumns = eventMaster.eventColumns;
+    syncContext.eventMap = eventMaster.eventMap;
+
+    const eventIds = syncScheduleRows_(syncContext.parsedRows, syncContext, timeZone);
     saveEventIdsToSheet_(syncContext.sheet, eventIds);
     log("処理完了");
   } catch (e) {
@@ -82,6 +90,7 @@ function updateJsonAndPublish() {
   flushLogToSheet();
   try {
     const config = getConfig_();
+    validatePublishInputs_();
 
     const events = fetchUpcomingEvents_(config.calendarId, config.upcomingDaysAhead);
     const upcomingJson = buildUpcomingJson_(events);

@@ -3,6 +3,52 @@ function normalizeCellText_(value) {
   return value == null ? "" : String(value).trim();
 }
 
+/** 補助関数: 入力エラー時の共通例外を投げる */
+function throwInputValidationError_() {
+  throw new Error("入力エラーがありました。詳細はログシートを確認してください");
+}
+
+/** 補助関数: 予定表シートのバリデーション背景色をリセットし、更新用オブジェクトを返す */
+function resetCalendarValidationBackgrounds_(sheet) {
+  const backgrounds = createCalendarValidationBackgrounds_();
+  const dataRange = sheet.getRange(2, 1, MAX_ROWS, COLS_SIZE);
+  dataRange.setBackgrounds(backgrounds);
+  return {
+    backgrounds: backgrounds,
+    dataRange: dataRange
+  };
+}
+
+/** 補助関数: 予定表の背景配列を作成する */
+function createCalendarValidationBackgrounds_() {
+  return new Array(MAX_ROWS).fill(null)
+    .map(function () { return new Array(COLS_SIZE).fill(null); });
+}
+
+/** 補助関数: 予定表行配列を一括でパースする */
+function parseCalendarRows_(rows) {
+  return rows.map(function (row) {
+    return parseCalendarRow_(row);
+  });
+}
+
+/** 補助関数: 予定表の全行バリデーションを行い、エラー有無を返す */
+function validateParsedCalendarRows_(parsedRows, backgrounds, bgError) {
+  let hasValidationError = false;
+
+  parsedRows.forEach(function (parsedRow, index) {
+    if (!parsedRow || parsedRow.deleteFlag === "削除" || !parsedRow.eventTitle) {
+      return;
+    }
+    const isValidRow = validateParsedRow_(parsedRow, index, backgrounds, bgError);
+    if (!isValidRow) {
+      hasValidationError = true;
+    }
+  });
+
+  return hasValidationError;
+}
+
 /** 補助関数: 未入力と形式不正を切り分けた自然なバリデーション文言を返す */
 function getValidationMessage_(fieldLabel, rawText, emptySuffix, invalidSuffix) {
   const normalizedText = normalizeCellText_(rawText);
@@ -224,56 +270,57 @@ function parseCalendarRow_(row) {
 /** 補助関数: 行データのバリデーションを行い、結果を返す */
 function validateParsedRow_(parsedRow, index, backgrounds, bgError) {
   let isValidRow = true;
+  const rowNumber = index + 2;
 
   if (!parsedRow.startsOn) {
-    log(`  ${getValidationMessage_("開始日", parsedRow.startDateText, "が入力されていません。", "には日付を入力してください。")}`);
+    log(`  ${rowNumber}行目: ${getValidationMessage_("開始日", parsedRow.startDateText, "が入力されていません。", "には日付を入力してください。")}`);
     backgrounds[index][COL_STARTDATE] = bgError;
     isValidRow = false;
   }
   if (!parsedRow.startsAtTime) {
-    log(`  ${getValidationMessage_("開始時刻", parsedRow.startTimeText, "が入力されていません。", "には時刻を入力してください。")}`);
+    log(`  ${rowNumber}行目: ${getValidationMessage_("開始時刻", parsedRow.startTimeText, "が入力されていません。", "には時刻を入力してください。")}`);
     backgrounds[index][COL_STARTTIME] = bgError;
     isValidRow = false;
   }
   if (!parsedRow.endsAtTime) {
-    log(`  ${getValidationMessage_("終了時刻", parsedRow.endTimeText, "が入力されていません。", "には時刻を入力してください。")}`);
+    log(`  ${rowNumber}行目: ${getValidationMessage_("終了時刻", parsedRow.endTimeText, "が入力されていません。", "には時刻を入力してください。")}`);
     backgrounds[index][COL_ENDTIME] = bgError;
     isValidRow = false;
   }
   if (!parsedRow.repeatRule.type || parsedRow.repeatRule.type === "unknown") {
-    log("  繰り返し単位には「日」「週」「月日付」「月週曜日」「単発」のいずれかを入力してください。");
+    log("  " + rowNumber + "行目: 繰り返し単位には「日」「週」「月日付」「月週曜日」「単発」のいずれかを入力してください。");
     backgrounds[index][COL_REPEATUNIT] = bgError;
     isValidRow = false;
   }
   if (parsedRow.repeatRule.type !== "single") {
     if (parsedRow.repeatInterval == null) {
-      log(`  ${getValidationMessage_("繰り返し値", parsedRow.repeatIntervalText, "が入力されていません。", "には1～10の整数を入力してください。")}`);
+      log(`  ${rowNumber}行目: ${getValidationMessage_("繰り返し値", parsedRow.repeatIntervalText, "が入力されていません。", "には1～10の整数を入力してください。")}`);
       backgrounds[index][COL_REPEATVALUE] = bgError;
       isValidRow = false;
     }
   }
   if (parsedRow.repeatRule.type === "weekly") {
     if (!parsedRow.repeatWeekdayCodes.isValid || parsedRow.repeatWeekdayCodes.values.length === 0) {
-      log(`  ${getValidationMessage_("曜日", parsedRow.repeatWeekdayText, "が入力されていません。", "には月, 火, 水のように曜日を入力してください。")}`);
+      log(`  ${rowNumber}行目: ${getValidationMessage_("曜日", parsedRow.repeatWeekdayText, "が入力されていません。", "には月, 火, 水のように曜日を入力してください。")}`);
       backgrounds[index][COL_WEEKDAYTEXT] = bgError;
       isValidRow = false;
     }
   }
   if (parsedRow.repeatRule.type === "monthlyByMonthDay") {
     if (!parsedRow.repeatMonthDays.isValid || parsedRow.repeatMonthDays.values.length === 0) {
-      log(`  ${getValidationMessage_("日付", parsedRow.repeatMonthDaysText, "が入力されていません。", "には1～31の整数を入力してください。")}`);
+      log(`  ${rowNumber}行目: ${getValidationMessage_("日付", parsedRow.repeatMonthDaysText, "が入力されていません。", "には1～31の整数を入力してください。")}`);
       backgrounds[index][COL_MONTHDAYTEXT] = bgError;
       isValidRow = false;
     }
   }
   if (parsedRow.repeatRule.type === "monthlyByNthWeekday") {
     if (!parsedRow.repeatWeekNumbers.isValid || parsedRow.repeatWeekNumbers.values.length === 0) {
-      log(`  ${getValidationMessage_("週番号", parsedRow.repeatWeekNumbersText, "が入力されていません。", "には1～5の整数を入力してください。")}`);
+      log(`  ${rowNumber}行目: ${getValidationMessage_("週番号", parsedRow.repeatWeekNumbersText, "が入力されていません。", "には1～5の整数を入力してください。")}`);
       backgrounds[index][COL_WEEKNUMBERS] = bgError;
       isValidRow = false;
     }
     if (!parsedRow.repeatWeekdayCodes.isValid || parsedRow.repeatWeekdayCodes.values.length === 0) {
-      log(`  ${getValidationMessage_("曜日", parsedRow.repeatWeekdayText, "が入力されていません。", "には月, 火, 水のように曜日を入力してください。")}`);
+      log(`  ${rowNumber}行目: ${getValidationMessage_("曜日", parsedRow.repeatWeekdayText, "が入力されていません。", "には月, 火, 水のように曜日を入力してください。")}`);
       backgrounds[index][COL_WEEKDAYTEXT] = bgError;
       isValidRow = false;
     }
