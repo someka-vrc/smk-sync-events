@@ -1,0 +1,162 @@
+const EVENTS_SHEET_NAME = "イベント";
+
+const EVENT_MASTER_HEADER_ROW = 1;
+const EVENT_MASTER_TYPE_ROW = 2;
+const EVENT_MASTER_DATA_START_ROW = 3;
+
+/** 補助関数: イベントシートを読み込み、タイトルマップを返す */
+function loadEventMasterContext_() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) {
+    throw "スプレッドシートが見つかりません。";
+  }
+  const eventsSheet = book.getSheetByName(EVENTS_SHEET_NAME);
+  if (!eventsSheet) {
+    throw "イベントシートが見つかりません。";
+  }
+  const lastColumn = eventsSheet.getLastColumn();
+  const headerAndTypeRows = lastColumn > 0
+    ? eventsSheet.getRange(EVENT_MASTER_HEADER_ROW, 1, EVENT_MASTER_TYPE_ROW, lastColumn).getValues()
+    : [[], []];
+  const eventHeaders = headerAndTypeRows[0] || [];
+  const eventFieldTypes = headerAndTypeRows[1] || [];
+  const eventColumns = eventHeaders.map(function (header, columnIndex) {
+    return {
+      key: normalizeCellText_(header),
+      type: normalizeEventFieldType_(eventFieldTypes[columnIndex]),
+      columnIndex: columnIndex
+    };
+  });
+  const eventsRows = lastColumn > 0 && eventsSheet.getLastRow() >= EVENT_MASTER_DATA_START_ROW
+    ? eventsSheet.getRange(EVENT_MASTER_DATA_START_ROW, 1, eventsSheet.getLastRow() - EVENT_MASTER_DATA_START_ROW + 1, lastColumn).getValues()
+    : [];
+  validateEventTitles_(eventsRows);
+  const eventMap = {};
+  eventsRows.forEach(function (row) {
+    const key = row[0] == null ? "" : String(row[0]).trim();
+    if (key) {
+      eventMap[key] = row;
+    }
+  });
+
+  return {
+    eventColumns: eventColumns,
+    eventMap: eventMap
+  };
+}
+
+/** 補助関数: イベントシート1行から display オブジェクトを作る */
+function buildDisplayFromEventRow_(eventRow, eventColumns) {
+  const platformText = getEventFieldValue_(eventRow, eventColumns, "プラットフォーム");
+  const attributes = buildEventAttributesFromRow_(eventRow, eventColumns);
+
+  return {
+    dateText: getEventFieldValue_(eventRow, eventColumns, "開催日"),
+    timeText: getEventFieldValue_(eventRow, eventColumns, "時間"),
+    platform: splitListText_(platformText),
+    instance: getEventFieldValue_(eventRow, eventColumns, "インスタンス"),
+    attributes: attributes
+  };
+}
+
+/** 補助関数: イベントシートの型定義セルを正規化する */
+function normalizeEventFieldType_(typeValue) {
+  const normalizedType = normalizeCellText_(typeValue);
+  return normalizedType || "text";
+}
+
+/** 補助関数: イベントシート1行から属性配列を作る */
+function buildEventAttributesFromRow_(eventRow, eventColumns) {
+  if (!eventRow) {
+    return [];
+  }
+
+  return eventColumns
+    .filter(function (column) {
+      return column.key && !isEventDisplayBaseField_(column.key);
+    })
+    .map(function (column) {
+      const value = normalizeCellText_(eventRow[column.columnIndex]);
+      if (!value) {
+        return null;
+      }
+      return {
+        key: column.key,
+        type: column.type,
+        value: value
+      };
+    })
+    .filter(Boolean);
+}
+
+/** 補助関数: displayトップレベルの基本項目かどうかを返す */
+function isEventDisplayBaseField_(key) {
+  return ["イベント名", "開催日", "時間", "インスタンス", "プラットフォーム"].includes(key);
+}
+
+/** 補助関数: 指定キーの最初の値を返す */
+function getEventFieldValue_(eventRow, eventColumns, key) {
+  if (!eventRow) {
+    return "";
+  }
+
+  for (let i = 0; i < eventColumns.length; i++) {
+    const column = eventColumns[i];
+    if (column.key !== key) {
+      continue;
+    }
+    const value = normalizeCellText_(eventRow[column.columnIndex]);
+    if (value) {
+      return formatEventFieldValue_(column.type, value);
+    }
+  }
+  return "";
+}
+
+/** 補助関数: 型ごとの表示用文字列に整形する */
+function formatEventFieldValue_(type, value) {
+  if (type === "xId" && value.charAt(0) !== "@") {
+    return "@" + value;
+  }
+  return value;
+}
+
+/** 補助関数: 区切り文字付きテキストを配列化する */
+function splitListText_(text) {
+  const normalized = text == null ? "" : String(text).trim();
+  if (!normalized) {
+    return [];
+  }
+  return normalized.split(/[\s,、/]+/).filter(Boolean);
+}
+
+/** 補助関数: {hours, minutes} を HH:mm 文字列へ変換する */
+function formatTimeText_(timeObj) {
+  const hours = String(timeObj.hours).padStart(2, "0");
+  const minutes = String(timeObj.minutes).padStart(2, "0");
+  return hours + ":" + minutes;
+}
+
+/** 補助関数: 先月1日の 00:00:00 を返す */
+function getPreviousMonthStart_() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+}
+
+/** 補助関数: イベント名列の重複を検証する */
+function validateEventTitles_(eventsRows) {
+  const titleCountMap = {};
+  eventsRows.forEach(function (row) {
+    const key = row[0] == null ? "" : String(row[0]).trim();
+    if (!key) {
+      return;
+    }
+    titleCountMap[key] = (titleCountMap[key] || 0) + 1;
+  });
+  const duplicateTitles = Object.keys(titleCountMap).filter(function (title) {
+    return titleCountMap[title] > 1;
+  });
+  if (duplicateTitles.length > 0) {
+    throw new Error("イベント名列に重複があります。" + duplicateTitles.join(", "));
+  }
+}
