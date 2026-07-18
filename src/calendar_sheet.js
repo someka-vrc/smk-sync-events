@@ -120,16 +120,76 @@ function buildEventDescriptionFromMaster_(title, eventMap, eventColumns) {
   if (!eventRow) {
     return "";
   }
-  return eventColumns
-    .map(function (column) {
-      const value = normalizeCellText_(eventRow[column.columnIndex]);
-      if (!column.key || !value) {
-        return null;
+  const lines = [];
+
+  for (let i = 0; i < eventColumns.length; i++) {
+    const column = eventColumns[i];
+    if (!column.key) {
+      continue;
+    }
+
+    const nextColumn = eventColumns[i + 1];
+    const canMergeWithNext = nextColumn && nextColumn.key === column.key;
+
+    if (canMergeWithNext) {
+      const mergedLine = buildMergedDescriptionLine_(column, nextColumn, eventRow);
+      if (mergedLine) {
+        lines.push(mergedLine);
+        i++;
+        continue;
       }
-      return column.key + ": " + formatEventFieldValue_(column.type, value);
-    })
-    .filter(Boolean)
-    .join("\n");
+    }
+
+    const value = normalizeCellText_(eventRow[column.columnIndex]);
+    if (!value) {
+      continue;
+    }
+    lines.push(column.key + ": " + formatEventFieldValue_(column.type, value));
+  }
+
+  return lines.join("\n");
+}
+
+/** 補助関数: 連続する同一キー列の説明文を統合できる場合は1行を返す */
+function buildMergedDescriptionLine_(column, nextColumn, eventRow) {
+  const pairTypes = [column.type, nextColumn.type];
+  const leftValue = normalizeCellText_(eventRow[column.columnIndex]);
+  const rightValue = normalizeCellText_(eventRow[nextColumn.columnIndex]);
+
+  if (isSameTypes_(pairTypes, "linkText", "linkUrl")) {
+    const linkText = column.type === "linkText" ? leftValue : rightValue;
+    const linkUrl = column.type === "linkUrl" ? leftValue : rightValue;
+    if (!linkText || !linkUrl) {
+      return null;
+    }
+    return column.key + ": " + linkText + " (" + linkUrl + ")";
+  }
+
+  if (isSameTypes_(pairTypes, "xName", "xId")) {
+    const xName = column.type === "xName" ? leftValue : rightValue;
+    const rawXId = column.type === "xId" ? leftValue : rightValue;
+    const xId = normalizeXIdForHandle_(rawXId);
+    if (!xName || !xId) {
+      return null;
+    }
+    return column.key + ": " + xName + " (<a href=\"https://x.com/" + xId + "\">@" + xId + "</a>)";
+  }
+
+  return null;
+}
+
+/** 補助関数: 2つの型が順不同で一致するかを返す */
+function isSameTypes_(pairTypes, expectedTypeA, expectedTypeB) {
+  return pairTypes.includes(expectedTypeA) && pairTypes.includes(expectedTypeB);
+}
+
+/** 補助関数: xId の先頭 @ を除去し、表示・リンク用IDに正規化する */
+function normalizeXIdForHandle_(xId) {
+  const normalized = normalizeCellText_(xId);
+  if (!normalized) {
+    return "";
+  }
+  return normalized.charAt(0) === "@" ? normalized.substring(1) : normalized;
 }
 
 /** 補助関数: 1行分のカレンダー登録ペイロードを作成する */
