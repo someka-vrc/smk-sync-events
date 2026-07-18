@@ -27,11 +27,13 @@
  *         "attributes": [
  *           {
  *             "key": "ルール",
+ *             "type": "text",
  *             "value": "大きすぎるアバターはご遠慮ください"
  *           },
  *           {
- *             "key": "紹介文",
- *             "value": "和気あいあいとしたイベントです。\n初心者の方も大歓迎です。"
+ *             "key": "代表者X",
+ *             "type": "xId",
+ *             "value": "someka_vrc"
  *           },
  *           ...
  *         ]
@@ -115,7 +117,7 @@ function buildUpcomingJson_(events) {
 
   const data = events.map(e => {
     const eventRow = master.eventMap[e.getTitle()] || null;
-    const display = buildDisplayFromEventRow_(eventRow, master.eventHeaders);
+    const display = buildDisplayFromEventRow_(eventRow, master.eventColumns);
     return {
       title: e.getTitle(),
       display: display,
@@ -172,7 +174,7 @@ function buildRecurringJson_() {
       return parsedRow.repeatInterval != null;
     })
     .map(function (parsedRow) {
-      const display = buildDisplayFromEventRow_(master.eventMap[parsedRow.eventTitle] || null, master.eventHeaders);
+      const display = buildDisplayFromEventRow_(master.eventMap[parsedRow.eventTitle] || null, master.eventColumns);
       const startDateTime = combineDateAndTime_(parsedRow.startsOn, parsedRow.startsAtTime);
       const endDateBase = parsedRow.repeatRule.type === "single" ? parsedRow.startsOn : (parsedRow.endsOn || new Date(2099, 11, 31));
       const endDateTime = combineDateAndTime_(endDateBase, parsedRow.endsAtTime);
@@ -198,6 +200,10 @@ function buildRecurringJson_() {
   return JSON.stringify({ events: events }, null, 2);
 }
 
+const EVENT_MASTER_HEADER_ROW = 1;
+const EVENT_MASTER_TYPE_ROW = 2;
+const EVENT_MASTER_DATA_START_ROW = 3;
+
 /** 補助関数: イベントシートを読み込み、タイトルマップを返す */
 function loadEventMasterContext_() {
   const book = SpreadsheetApp.getActiveSpreadsheet();
@@ -208,11 +214,23 @@ function loadEventMasterContext_() {
   if (!eventsSheet) {
     throw "イベントシートが見つかりません。";
   }
-  // イベントシートのヘッダと行を読み込み、タイトルで対応できるようにマップ化
-  const eventHeaders = eventsSheet.getRange(1, 1, 1, eventsSheet.getLastColumn()).getValues()[0];
-  const eventsRows = eventsSheet.getLastRow() > 1
-    ? eventsSheet.getRange(2, 1, eventsSheet.getLastRow() - 1, eventsSheet.getLastColumn()).getValues()
+  const lastColumn = eventsSheet.getLastColumn();
+  const headerAndTypeRows = lastColumn > 0
+    ? eventsSheet.getRange(EVENT_MASTER_HEADER_ROW, 1, EVENT_MASTER_TYPE_ROW, lastColumn).getValues()
+    : [[], []];
+  const eventHeaders = headerAndTypeRows[0] || [];
+  const eventFieldTypes = headerAndTypeRows[1] || [];
+  const eventColumns = eventHeaders.map(function (header, colIndex) {
+    return {
+      key: normalizeCellText_(header),
+      type: normalizeEventFieldType_(eventFieldTypes[colIndex]),
+      columnIndex: colIndex
+    };
+  });
+  const eventsRows = lastColumn > 0 && eventsSheet.getLastRow() >= EVENT_MASTER_DATA_START_ROW
+    ? eventsSheet.getRange(EVENT_MASTER_DATA_START_ROW, 1, eventsSheet.getLastRow() - EVENT_MASTER_DATA_START_ROW + 1, lastColumn).getValues()
     : [];
+  validateEventTitles_(eventsRows);
   const eventMap = {};
   eventsRows.forEach(function (row) {
     const key = row[0] == null ? "" : String(row[0]).trim();
@@ -222,40 +240,85 @@ function loadEventMasterContext_() {
   });
 
   return {
-    eventHeaders: eventHeaders,
+    eventColumns: eventColumns,
     eventMap: eventMap
   };
 }
 
 /** 補助関数: イベントシート1行から display オブジェクトを作る */
-function buildDisplayFromEventRow_(eventRow, eventHeaders) {
-  const allAttributes = !eventRow ? [] : eventHeaders
-    .map(function (header, colIndex) {
-      const value = eventRow[colIndex];
-      if (header == null || value == null || String(value).trim() === "") {
-        return null;
-      }
-      return { key: String(header), value: String(value) };
-    })
-    .filter(Boolean);
-
-  const lookup = {};
-  allAttributes.forEach(function (attr) {
-    lookup[attr.key] = attr.value;
-  });
-
-  const platformText = pickFirstByKeys_(lookup, ["プラットフォーム"]);
-
-  const attributes = allAttributes
-    .filter(attr => !["イベント名", "開催日", "時間", "インスタンス", "プラットフォーム"].includes(attr.key));
+function buildDisplayFromEventRow_(eventRow, eventColumns) {
+  const platformText = getEventFieldValue_(eventRow, eventColumns, "プラットフォーム");
+  const attributes = buildEventAttributesFromRow_(eventRow, eventColumns);
 
   return {
-    dateText: pickFirstByKeys_(lookup, ["開催日"]),
-    timeText: pickFirstByKeys_(lookup, ["時間"]),
+    dateText: getEventFieldValue_(eventRow, eventColumns, "開催日"),
+    timeText: getEventFieldValue_(eventRow, eventColumns, "時間"),
     platform: splitListText_(platformText),
-    instance: pickFirstByKeys_(lookup, ["インスタンス"]),
+    instance: getEventFieldValue_(eventRow, eventColumns, "インスタンス"),
     attributes: attributes
   };
+}
+
+/** 補助関数: イベントシートの型定義セルを正規化する */
+function normalizeEventFieldType_(typeValue) {
+  const normalizedType = normalizeCellText_(typeValue);
+  return normalizedType || "text";
+}
+
+/** 補助関数: イベントシート1行から属性配列を作る */
+function buildEventAttributesFromRow_(eventRow, eventColumns) {
+  if (!eventRow) {
+    return [];
+  }
+
+  return eventColumns
+    .filter(function (column) {
+      return column.key && !isEventDisplayBaseField_(column.key);
+    })
+    .map(function (column) {
+      const value = normalizeCellText_(eventRow[column.columnIndex]);
+      if (!value) {
+        return null;
+      }
+      return {
+        key: column.key,
+        type: column.type,
+        value: value
+      };
+    })
+    .filter(Boolean);
+}
+
+/** 補助関数: displayトップレベルの基本項目かどうかを返す */
+function isEventDisplayBaseField_(key) {
+  return ["イベント名", "開催日", "時間", "インスタンス", "プラットフォーム"].includes(key);
+}
+
+/** 補助関数: 指定キーの最初の値を返す */
+function getEventFieldValue_(eventRow, eventColumns, key) {
+  if (!eventRow) {
+    return "";
+  }
+
+  for (let i = 0; i < eventColumns.length; i++) {
+    const column = eventColumns[i];
+    if (column.key !== key) {
+      continue;
+    }
+    const value = normalizeCellText_(eventRow[column.columnIndex]);
+    if (value) {
+      return formatEventFieldValue_(column.type, value);
+    }
+  }
+  return "";
+}
+
+/** 補助関数: 型ごとの表示用文字列に整形する */
+function formatEventFieldValue_(type, value) {
+  if (type === "xId" && value.charAt(0) !== "@") {
+    return `@${value}`;
+  }
+  return value;
 }
 
 /** 補助関数: 候補キーから最初に見つかった値を返す */

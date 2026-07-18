@@ -59,10 +59,6 @@ function loadCalendarSyncContext_() {
   if (!sheet) {
     throw new Error("予定表シートが見つかりません。");
   }
-  const eventsSheet = book.getSheetByName(EVENTS_SHEET_NAME);
-  if (!eventsSheet) {
-    throw new Error("イベントシートが見つかりません。");
-  }
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) {
     throw new Error("データがありません。");
@@ -82,28 +78,15 @@ function loadCalendarSyncContext_() {
   const dataRange = sheet.getRange(2, 1, MAX_ROWS, COLS_SIZE);
   dataRange.setBackgrounds(backgrounds);
 
-  // イベントシートのヘッダと行を読み込み、タイトルで対応できるようにマップ化
-  const eventHeaders = eventsSheet.getRange(1, 1, 1, eventsSheet.getLastColumn()).getValues()[0];
-  const eventsRows = eventsSheet.getLastRow() > 1
-    ? eventsSheet.getRange(2, 1, eventsSheet.getLastRow() - 1, eventsSheet.getLastColumn()).getValues()
-    : [];
-  validateEventTitles_(eventsRows);
-
-  const eventMap = {};
-  eventsRows.forEach(function (row) {
-    const key = row[0] == null ? "" : String(row[0]).trim();
-    if (key) {
-      eventMap[key] = row;
-    }
-  });
+  const eventMaster = loadEventMasterContext_();
 
   return {
     sheet: sheet,
     data: data,
     dataRange: dataRange,
     backgrounds: backgrounds,
-    eventHeaders: eventHeaders,
-    eventMap: eventMap,
+    eventColumns: eventMaster.eventColumns,
+    eventMap: eventMaster.eventMap,
     bgError: "#ffcfc9"
   };
 }
@@ -146,7 +129,7 @@ function syncScheduleRow_(row, index, syncContext, timeZone) {
     return [parsedRow.calendarEventId || ""];
   }
 
-  const description = buildEventDescriptionFromMaster_(parsedRow.eventTitle, syncContext.eventMap, syncContext.eventHeaders);
+  const description = buildEventDescriptionFromMaster_(parsedRow.eventTitle, syncContext.eventMap, syncContext.eventColumns);
   const eventBuildResult = buildCalendarEventResource_(parsedRow, description, timeZone);
   return upsertCalendarEventAndReturnId_(parsedRow, eventBuildResult.event, eventBuildResult.rrule);
 }
@@ -171,18 +154,18 @@ function deleteRowCalendarEvent_(parsedRow, rowNumber) {
 }
 
 /** 補助関数: イベントシートをもとに説明文を組み立てる */
-function buildEventDescriptionFromMaster_(title, eventMap, eventHeaders) {
+function buildEventDescriptionFromMaster_(title, eventMap, eventColumns) {
   const eventRow = eventMap[title];
   if (!eventRow) {
     return "";
   }
-  return eventHeaders
-    .map(function (header, colIndex) {
-      const value = eventRow[colIndex];
-      if (header == null || value == null || String(value).trim() === "") {
+  return eventColumns
+    .map(function (column) {
+      const value = normalizeCellText_(eventRow[column.columnIndex]);
+      if (!column.key || !value) {
         return null;
       }
-      return `${header}: ${value}`;
+      return `${column.key}: ${formatEventFieldValue_(column.type, value)}`;
     })
     .filter(Boolean)
     .join("\n");
