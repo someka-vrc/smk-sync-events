@@ -51,8 +51,11 @@ GitHubへ送信するjsonの `display.attributes` に、各列を1属性とし�
   - 例: 1行目が「代表者X」「代表者X」、2行目が `xName` / `xId`
   - `xId` 列の値には `@` をつけないでください。OK: `someka_vrc` NG: `@someka_vrc`
   - 表示UIで「そめか (@someka_vrc)」のように表示することを想定しています。
-- その他
-  - 送り先の使用に合わせて自由に型を定義できます。条件付き書式で入力が制限されていますが変更して構いません。
+- **画像URL項目** には `imageUrl` 型を指定します。
+  - 表示UIで画像として表示することを想定しています。
+  - VRChat ワールドから参照可能なドメインやその他制約については [Image Loading | VRChat Creation](https://creators.vrchat.com/worlds/udon/image-loading/) を確認してください。
+- **その他**
+  - 送り先の仕様に合わせて自由に型を定義できます。条件付き書式で入力が制限されていますが変更して構いません。
 
 ### 「予定表」シート
 
