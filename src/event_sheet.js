@@ -60,6 +60,14 @@ function buildDisplayFromEventRow_(eventRow, eventColumns) {
   };
 }
 
+/** 補助関数: イベントマスタ（イベントシート全行）を配列化する */
+function buildEventMasterList_(master) {
+  return Object.keys(master.eventMap).map(function (title) {
+    const display = buildDisplayFromEventRow_(master.eventMap[title], master.eventColumns);
+    return Object.assign({ title: title }, display);
+  });
+}
+
 /** 補助関数: イベントシートの型定義セルを正規化する */
 function normalizeEventFieldType_(typeValue) {
   const normalizedType = normalizeCellText_(typeValue);

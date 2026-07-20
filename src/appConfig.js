@@ -23,8 +23,7 @@
  * @property {string} githubRepo GITHUB_REPO GitHubリポジトリ名 ex)smk-vrc-calendar
  * @property {string} githubBranch GITHUB_BRANCH 対象のブランチ名（デフォルト: 'main'） ex)main
  * @property {number} upcomingDaysAhead UPCOMING_DAYS_AHEAD 直近何日分のイベントを取得するか ex)7
- * @property {string} upcomingPath UPCOMING_PATH リポジトリ内の書き込み先ファイルパス ex)data/upcoming.json
- * @property {string} recurringPath RECURRING_PATH リポジトリ内の書き込み先ファイルパス ex)data/recurring.json
+ * @property {string} githubJsonPath GITHUB_JSON_PATH リポジトリ内の書き込み先ファイルパス ex)data/events.json
  * @property {number} uploadIntervalMin UPLOAD_INTERVAL_MIN jsonファイルを自動アップロードする間隔（分） ex)30
  */
 
@@ -41,7 +40,7 @@ function getConfig_() {
   const required = [
     'CALENDAR_ID',
     'GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO',
-    'UPCOMING_PATH', 'RECURRING_PATH', 'UPCOMING_DAYS_AHEAD',
+    'GITHUB_JSON_PATH', 'UPCOMING_DAYS_AHEAD',
     'UPLOAD_INTERVAL_MIN'
   ];
   const values = {};
@@ -64,8 +63,7 @@ function getConfig_() {
     githubOwner: values.GITHUB_OWNER,
     githubRepo: values.GITHUB_REPO,
     githubBranch: sp.getProperty('GITHUB_BRANCH') || 'main',
-    upcomingPath: values.UPCOMING_PATH,
-    recurringPath: values.RECURRING_PATH,
+    githubJsonPath: values.GITHUB_JSON_PATH,
     uploadIntervalMin: Number(values.UPLOAD_INTERVAL_MIN)
   };
 }

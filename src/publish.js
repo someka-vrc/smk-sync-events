@@ -27,28 +27,40 @@ function validatePublishInputs_() {
   }
 }
 
-/** 補助関数: JSON文字列を組み立てる */
-function buildUpcomingJson_(events) {
+/** 補助関数: 統合JSON文字列を組み立てる */
+function buildPublishedJson_(events) {
   const master = loadEventMasterContext_();
 
-  const data = events.map(function (e) {
-    const eventRow = master.eventMap[e.getTitle()] || null;
-    const display = buildDisplayFromEventRow_(eventRow, master.eventColumns);
-    return {
-      title: e.getTitle(),
-      display: display,
-      occurrence: {
-        startsAt: e.getStartTime().toISOString(),
-        endsAt: e.getEndTime().toISOString()
-      }
-    };
-  });
+  const data = {
+    meta: {
+      generatedAt: new Date().toISOString(),
+      upcomingDaysAhead: getConfig_().upcomingDaysAhead
+    },
+    events: buildEventMasterList_(master),
+    recurrence: buildRecurrenceEntries_(master),
+    upcoming: buildUpcomingEntries_(events, master)
+  };
 
-  return JSON.stringify({ events: data }, null, 2);
+  return JSON.stringify(data, null, 2);
 }
 
-/** 補助関数: recurring.json を組み立てる */
-function buildRecurringJson_() {
+/** 補助関数: 直近予定（upcoming）の配列を組み立てる。イベントマスタに存在しないものは除外する */
+function buildUpcomingEntries_(events, master) {
+  return events
+    .filter(function (e) {
+      return !!master.eventMap[e.getTitle()];
+    })
+    .map(function (e) {
+      return {
+        title: e.getTitle(),
+        startsAt: e.getStartTime().toISOString(),
+        endsAt: e.getEndTime().toISOString()
+      };
+    });
+}
+
+/** 補助関数: 繰り返し予定（recurrence）の配列を組み立てる。イベントマスタに存在しないものは除外する */
+function buildRecurrenceEntries_(master) {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   if (!book) {
     throw "スプレッドシートが見つかりません。";
@@ -64,13 +76,12 @@ function buildRecurringJson_() {
     ? calendarSheet.getRange(2, 1, lastRow - 1, COLS_SIZE).getValues()
     : [];
 
-  const master = loadEventMasterContext_();
   const minSingleDate = getPreviousMonthStart_();
 
-  const events = rows
+  return rows
     .map(function (row) { return parseCalendarRow_(row); })
     .filter(function (parsedRow) {
-      if (!parsedRow.eventTitle) {
+      if (!parsedRow.eventTitle || !master.eventMap[parsedRow.eventTitle]) {
         return false;
       }
       if (!parsedRow.startsOn || !parsedRow.startsAtTime || !parsedRow.endsAtTime) {
@@ -85,31 +96,26 @@ function buildRecurringJson_() {
       return parsedRow.repeatInterval != null;
     })
     .map(function (parsedRow) {
-      const display = buildDisplayFromEventRow_(master.eventMap[parsedRow.eventTitle] || null, master.eventColumns);
       const startDateTime = combineDateAndTime_(parsedRow.startsOn, parsedRow.startsAtTime);
       const endDateBase = parsedRow.repeatRule.type === "single" ? parsedRow.startsOn : (parsedRow.endsOn || new Date(2099, 11, 31));
       const endDateTime = combineDateAndTime_(endDateBase, parsedRow.endsAtTime);
 
       return {
         title: parsedRow.eventTitle,
-        display: display,
-        recurrence: {
-          startsAt: startDateTime.toISOString(),
-          endsAt: endDateTime.toISOString(),
-          repeatInterval: parsedRow.repeatRule.type === "single" ? 1 : parsedRow.repeatInterval,
-          repeatRuleType: parsedRow.repeatRule.type,
-          repeatWeekNumbers: parsedRow.repeatWeekNumbers.values,
-          repeatWeekdayCodes: parsedRow.repeatWeekdayCodes.values,
-          repeatMonthDays: parsedRow.repeatMonthDays.values,
-          startsAtTime: formatTimeText_(parsedRow.startsAtTime),
-          endsAtTime: formatTimeText_(parsedRow.endsAtTime),
-          calendarEventId: parsedRow.calendarEventId
-        }
+        startsAt: startDateTime.toISOString(),
+        endsAt: endDateTime.toISOString(),
+        repeatInterval: parsedRow.repeatRule.type === "single" ? 1 : parsedRow.repeatInterval,
+        repeatRuleType: parsedRow.repeatRule.type,
+        repeatWeekNumbers: parsedRow.repeatWeekNumbers.values,
+        repeatWeekdayCodes: parsedRow.repeatWeekdayCodes.values,
+        repeatMonthDays: parsedRow.repeatMonthDays.values,
+        startsAtTime: formatTimeText_(parsedRow.startsAtTime),
+        endsAtTime: formatTimeText_(parsedRow.endsAtTime),
+        calendarEventId: parsedRow.calendarEventId
       };
     });
-
-  return JSON.stringify({ events: events }, null, 2);
 }
+
 
 /** 補助関数: 指定カレンダーから「今〜N日後」の予定を取得する */
 function fetchUpcomingEvents_(calendarId, daysAhead) {

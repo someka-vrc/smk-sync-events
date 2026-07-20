@@ -93,15 +93,12 @@ function updateJsonAndPublish() {
     validatePublishInputs_();
 
     const events = fetchUpcomingEvents_(config.calendarId, config.upcomingDaysAhead);
-    const upcomingJson = buildUpcomingJson_(events);
-    const recurringJson = buildRecurringJson_();
+    const publishedJson = buildPublishedJson_(events);
 
-    publishToGitHub_(upcomingJson, config, config.upcomingPath);
-    publishToGitHub_(recurringJson, config, config.recurringPath);
+    publishToGitHub_(publishedJson, config, config.githubJsonPath);
 
     log(events.length + " 件の直近イベントをGitHubにアップロードしました。");
-    log("https://raw.githubusercontent.com/" + config.githubOwner + "/" + config.githubRepo + "/" + config.githubBranch + "/" + config.upcomingPath);
-    log("https://raw.githubusercontent.com/" + config.githubOwner + "/" + config.githubRepo + "/" + config.githubBranch + "/" + config.recurringPath);
+    log("https://raw.githubusercontent.com/" + config.githubOwner + "/" + config.githubRepo + "/" + config.githubBranch + "/" + config.githubJsonPath);
   } catch (e) {
     log(e);
     log("エラー終了");
