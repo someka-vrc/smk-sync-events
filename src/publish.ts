@@ -1,21 +1,21 @@
 const UPDATE_JSON_TRIGGER_HANDLER = "updateJsonAndPublish";
 
 /** 補助関数: 公開処理前にイベント/予定表シートを検証する */
-function validatePublishInputs_() {
+function validatePublishInputs_(): void {
   loadEventMasterContext_();
 
   const book = SpreadsheetApp.getActiveSpreadsheet();
   if (!book) {
-    throw "スプレッドシートが見つかりません。";
+    throw new Error("スプレッドシートが見つかりません。");
   }
 
   const calendarSheet = book.getSheetByName(CALENDAR_SHEET_NAME);
   if (!calendarSheet) {
-    throw "予定表シートが見つかりません。";
+    throw new Error("予定表シートが見つかりません。");
   }
 
   const lastRow = calendarSheet.getLastRow();
-  const rows = lastRow > 1
+  const rows: CellValue[][] = lastRow > 1
     ? calendarSheet.getRange(2, 1, lastRow - 1, COLS_SIZE).getValues()
     : [];
   const backgroundContext = resetCalendarValidationBackgrounds_(calendarSheet);
@@ -28,11 +28,11 @@ function validatePublishInputs_() {
 }
 
 /** 補助関数: 統合JSON文字列を組み立てる */
-function buildPublishedJson_(events) {
+function buildPublished_(events: GoogleAppsScript.Calendar.CalendarEvent[]): PublishedData {
   const master = loadEventMasterContext_();
   const recurrenceEntries = buildRecurrenceEntries_(master);
 
-  const data = {
+  const data: PublishedData = {
     meta: {
       generatedAt: new Date().toISOString(),
       upcomingDaysAhead: getConfig_().upcomingDaysAhead
@@ -43,12 +43,12 @@ function buildPublishedJson_(events) {
     recurrence_udon: buildRecurrenceUdonEntries_(recurrenceEntries)
   };
 
-  return JSON.stringify(data, null, 2);
+  return data;
 }
 
 /** 補助関数: U#で扱いやすい繰り返し予定（recurrence_udon）を組み立てる */
-function buildRecurrenceUdonEntries_(recurrenceEntries) {
-  const buckets = {
+function buildRecurrenceUdonEntries_(recurrenceEntries: RecurrenceEntry[]): RecurrenceUdonBuckets {
+  const buckets: RecurrenceUdonBuckets = {
     MO: [],
     TU: [],
     WE: [],
@@ -75,8 +75,8 @@ function buildRecurrenceUdonEntries_(recurrenceEntries) {
       }
 
       weekdayCodes.forEach(function (code) {
-        if (buckets[code]) {
-          buckets[code].push(entry);
+        if (code in buckets) {
+          buckets[code as keyof Pick<RecurrenceUdonBuckets, "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU">].push(entry);
         }
       });
       return;
@@ -115,7 +115,7 @@ function buildRecurrenceUdonEntries_(recurrenceEntries) {
 }
 
 /** 補助関数: "HH:mm[:ss]" 形式の時刻文字列を秒に変換する */
-function parseTimeTextToSeconds_(timeText) {
+function parseTimeTextToSeconds_(timeText: string): number {
   if (!timeText || typeof timeText !== "string") {
     return 0;
   }
@@ -128,7 +128,7 @@ function parseTimeTextToSeconds_(timeText) {
 }
 
 /** 補助関数: 予定タイトルで安定的に比較する */
-function compareTitle_(a, b) {
+function compareTitle_(a: RecurrenceEntry, b: RecurrenceEntry): number {
   if (a.title < b.title) {
     return -1;
   }
@@ -139,17 +139,17 @@ function compareTitle_(a, b) {
 }
 
 /** 補助関数: 数値配列を昇順・重複排除で正規化する */
-function normalizeNumberArray_(values) {
+function normalizeNumberArray_(values: number[] | null | undefined): number[] {
   if (!Array.isArray(values) || !values.length) {
     return [];
   }
 
   const normalized = values
-    .map(function (v) { return parseInt(v, 10); })
+    .map(function (v) { return parseInt(String(v), 10); })
     .filter(function (v) { return !isNaN(v); })
     .sort(function (a, b) { return a - b; });
 
-  const unique = [];
+  const unique: number[] = [];
   normalized.forEach(function (v) {
     if (!unique.length || unique[unique.length - 1] !== v) {
       unique.push(v);
@@ -159,7 +159,7 @@ function normalizeNumberArray_(values) {
 }
 
 /** 補助関数: 数値配列を辞書順で比較する（prefixは短い方が先） */
-function compareNumberArrayLexicographically_(aValues, bValues) {
+function compareNumberArrayLexicographically_(aValues: number[], bValues: number[]): number {
   const a = normalizeNumberArray_(aValues);
   const b = normalizeNumberArray_(bValues);
   const len = Math.min(a.length, b.length);
@@ -183,7 +183,7 @@ function compareNumberArrayLexicographically_(aValues, bValues) {
 }
 
 /** 補助関数: weekday系（weekly / monthlyByNthWeekday）を時刻→週番号でソートする */
-function sortRecurrenceBucketByWeekday_(items) {
+function sortRecurrenceBucketByWeekday_(items: RecurrenceEntry[]): void {
   items.sort(function (a, b) {
     const aTime = parseTimeTextToSeconds_(a.startsAtTime);
     const bTime = parseTimeTextToSeconds_(b.startsAtTime);
@@ -218,7 +218,7 @@ function sortRecurrenceBucketByWeekday_(items) {
 }
 
 /** 補助関数: daily を時刻でソートする */
-function sortRecurrenceBucketDaily_(items) {
+function sortRecurrenceBucketDaily_(items: RecurrenceEntry[]): void {
   items.sort(function (a, b) {
     const aTime = parseTimeTextToSeconds_(a.startsAtTime);
     const bTime = parseTimeTextToSeconds_(b.startsAtTime);
@@ -245,7 +245,7 @@ function sortRecurrenceBucketDaily_(items) {
 }
 
 /** 補助関数: monthlyByMonthDay を日付→時刻でソートする */
-function sortRecurrenceBucketMonthlyByMonthDay_(items) {
+function sortRecurrenceBucketMonthlyByMonthDay_(items: RecurrenceEntry[]): void {
   items.sort(function (a, b) {
     const aMonthDay = Array.isArray(a.repeatMonthDays) && a.repeatMonthDays.length
       ? Math.min.apply(null, a.repeatMonthDays)
@@ -285,7 +285,7 @@ function sortRecurrenceBucketMonthlyByMonthDay_(items) {
 }
 
 /** 補助関数: single を日付時刻でソートする */
-function sortRecurrenceBucketSingle_(items) {
+function sortRecurrenceBucketSingle_(items: RecurrenceEntry[]): void {
   items.sort(function (a, b) {
     if (a.startsAt < b.startsAt) {
       return -1;
@@ -303,7 +303,7 @@ function sortRecurrenceBucketSingle_(items) {
 }
 
 /** 補助関数: 直近予定（upcoming）の配列を組み立てる。イベントマスタに存在しないものは除外する */
-function buildUpcomingEntries_(events, master) {
+function buildUpcomingEntries_(events: GoogleAppsScript.Calendar.CalendarEvent[], master: EventMasterContext): UpcomingEntry[] {
   return events
     .filter(function (e) {
       return !!master.eventMap[e.getTitle()];
@@ -318,19 +318,19 @@ function buildUpcomingEntries_(events, master) {
 }
 
 /** 補助関数: 繰り返し予定（recurrence）の配列を組み立てる。イベントマスタに存在しないものは除外する */
-function buildRecurrenceEntries_(master) {
+function buildRecurrenceEntries_(master: EventMasterContext): RecurrenceEntry[] {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   if (!book) {
-    throw "スプレッドシートが見つかりません。";
+    throw new Error("スプレッドシートが見つかりません。");
   }
 
   const calendarSheet = book.getSheetByName(CALENDAR_SHEET_NAME);
   if (!calendarSheet) {
-    throw "予定表シートが見つかりません。";
+    throw new Error("予定表シートが見つかりません。");
   }
 
   const lastRow = calendarSheet.getLastRow();
-  const rows = lastRow > 1
+  const rows: CellValue[][] = lastRow > 1
     ? calendarSheet.getRange(2, 1, lastRow - 1, COLS_SIZE).getValues()
     : [];
 
@@ -353,10 +353,13 @@ function buildRecurrenceEntries_(master) {
       }
       return parsedRow.repeatInterval != null;
     })
-    .map(function (parsedRow) {
-      const startDateTime = combineDateAndTime_(parsedRow.startsOn, parsedRow.startsAtTime);
-      const endDateBase = parsedRow.repeatRule.type === "single" ? parsedRow.startsOn : (parsedRow.endsOn || new Date(2099, 11, 31));
-      const endDateTime = combineDateAndTime_(endDateBase, parsedRow.endsAtTime);
+    .map(function (parsedRow): RecurrenceEntry {
+      const startsOn = parsedRow.startsOn as Date;
+      const startsAtTime = parsedRow.startsAtTime as ParsedTime;
+      const endsAtTime = parsedRow.endsAtTime as ParsedTime;
+      const startDateTime = combineDateAndTime_(startsOn, startsAtTime);
+      const endDateBase = parsedRow.repeatRule.type === "single" ? startsOn : (parsedRow.endsOn || new Date(2099, 11, 31));
+      const endDateTime = combineDateAndTime_(endDateBase, endsAtTime);
 
       return {
         title: parsedRow.eventTitle,
@@ -367,8 +370,8 @@ function buildRecurrenceEntries_(master) {
         repeatWeekNumbers: parsedRow.repeatWeekNumbers.values,
         repeatWeekdayCodes: parsedRow.repeatWeekdayCodes.values,
         repeatMonthDays: parsedRow.repeatMonthDays.values,
-        startsAtTime: formatTimeText_(parsedRow.startsAtTime),
-        endsAtTime: formatTimeText_(parsedRow.endsAtTime),
+        startsAtTime: formatTimeText_(startsAtTime),
+        endsAtTime: formatTimeText_(endsAtTime),
         calendarEventId: parsedRow.calendarEventId
       };
     });
@@ -376,7 +379,7 @@ function buildRecurrenceEntries_(master) {
 
 
 /** 補助関数: 指定カレンダーから「今〜N日後」の予定を取得する */
-function fetchUpcomingEvents_(calendarId, daysAhead) {
+function fetchUpcomingEvents_(calendarId: string, daysAhead: number): GoogleAppsScript.Calendar.CalendarEvent[] {
   const calendar = CalendarApp.getCalendarById(calendarId);
   if (!calendar) {
     throw new Error("カレンダーが見つかりません。スクリプトプロパティを設定してください: " + calendarId);
@@ -389,14 +392,14 @@ function fetchUpcomingEvents_(calendarId, daysAhead) {
 }
 
 /** 補助関数: GitHubのContents APIを使ってファイルを作成/更新する */
-function publishToGitHub_(content, config, path) {
+function publishToGitHub_(content: string, config: AppConfig, path: string): void {
   const apiUrl = "https://api.github.com/repos/" + config.githubOwner + "/" + config.githubRepo + "/contents/" + path;
   const headers = {
     Authorization: "Bearer " + config.githubToken,
     Accept: "application/vnd.github+json"
   };
 
-  let sha = null;
+  let sha: string | null = null;
   const getRes = UrlFetchApp.fetch(
     apiUrl + "?ref=" + encodeURIComponent(config.githubBranch),
     { headers: headers, muteHttpExceptions: true }
@@ -407,7 +410,7 @@ function publishToGitHub_(content, config, path) {
     throw new Error("既存ファイルの取得に失敗しました。: " + getRes.getResponseCode() + " " + getRes.getContentText());
   }
 
-  const payload = {
+  const payload: { message: string; content: string; branch: string; sha?: string } = {
     message: "chore: update " + path + " (" + new Date().toISOString() + ")",
     content: Utilities.base64Encode(content, Utilities.Charset.UTF_8),
     branch: config.githubBranch
@@ -431,7 +434,7 @@ function publishToGitHub_(content, config, path) {
 }
 
 /** 補助関数: アップロード用トリガーを削除し、削除件数を返す */
-function removeUploadTriggers_() {
+function removeUploadTriggers_(): number {
   let removedCount = 0;
   ScriptApp.getProjectTriggers().forEach(function (trigger) {
     if (trigger.getHandlerFunction() === UPDATE_JSON_TRIGGER_HANDLER) {
@@ -441,3 +444,4 @@ function removeUploadTriggers_() {
   });
   return removedCount;
 }
+

@@ -18,8 +18,16 @@ const COL_EVENTID = colIndex++;
 const COL_ISDELETE = colIndex++;
 const COLS_SIZE = colIndex;
 
+/** 補助関数: Calendar 高度なサービスが有効化されていることを保証して返す */
+function getCalendarService_(): GoogleAppsScript.Calendar {
+  if (!Calendar) {
+    throw new Error("Calendar 高度なサービスが有効化されていません。プロジェクトの設定を確認してください。");
+  }
+  return Calendar;
+}
+
 /** 補助関数: 同期に必要なシート・データ・マップを準備する */
-function loadCalendarSyncContext_(config) {
+function loadCalendarSyncContext_(config: AppConfig): CalendarSyncContext {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = book.getSheetByName(CALENDAR_SHEET_NAME);
   if (!sheet) {
@@ -30,12 +38,12 @@ function loadCalendarSyncContext_(config) {
     throw new Error("データがありません。");
   }
   try {
-    Calendar.CalendarList.get(config.calendarId);
+    getCalendarService_().CalendarList.get(config.calendarId);
   } catch (e) {
     throw new Error("カレンダーの取得に失敗しました。カレンダーIDが正しいか確認してください。");
   }
 
-  const data = sheet.getRange(2, 1, lastRow - 1, COLS_SIZE).getValues();
+  const data: CellValue[][] = sheet.getRange(2, 1, lastRow - 1, COLS_SIZE).getValues();
   const backgroundContext = resetCalendarValidationBackgrounds_(sheet);
   const bgError = "#ffcfc9";
   const parsedRows = parseCalendarRows_(data);
@@ -52,8 +60,8 @@ function loadCalendarSyncContext_(config) {
 }
 
 /** 補助関数: 予定表データ全行を処理し予定ID列へ書き戻す、予定ID配列を作成する */
-function syncScheduleRows_(parsedRows, syncContext, timeZone) {
-  const eventIds = [];
+function syncScheduleRows_(parsedRows: ParsedCalendarRow[], syncContext: CalendarSyncContext, timeZone: string): Array<Array<string | undefined>> {
+  const eventIds: Array<Array<string | undefined>> = [];
   parsedRows.forEach(function (parsedRow, index) {
     eventIds.push(syncScheduleRow_(parsedRow, index, syncContext, timeZone));
   });
@@ -61,7 +69,7 @@ function syncScheduleRows_(parsedRows, syncContext, timeZone) {
 }
 
 /** 補助関数: 予定ID列へ値を書き戻す */
-function saveEventIdsToSheet_(sheet, eventIds) {
+function saveEventIdsToSheet_(sheet: GoogleAppsScript.Spreadsheet.Sheet, eventIds: Array<Array<string | undefined>>): void {
   if (eventIds.length === 0) {
     return;
   }
@@ -69,7 +77,7 @@ function saveEventIdsToSheet_(sheet, eventIds) {
 }
 
 /** 補助関数: 予定表の1行を処理し、予定ID列へ書き戻す予定IDを返す */
-function syncScheduleRow_(parsedRow, index, syncContext, timeZone) {
+function syncScheduleRow_(parsedRow: ParsedCalendarRow, index: number, syncContext: CalendarSyncContext, timeZone: string): Array<string | undefined> {
   const rowNumber = index + 2;
 
   if (parsedRow.deleteFlag === "削除") {
@@ -88,14 +96,14 @@ function syncScheduleRow_(parsedRow, index, syncContext, timeZone) {
 }
 
 /** 補助関数: 削除対象行を処理し、予定ID列へ書き戻す予定IDを返す */
-function deleteRowCalendarEvent_(parsedRow, rowNumber, calendarId) {
+function deleteRowCalendarEvent_(parsedRow: ParsedCalendarRow, rowNumber: number, calendarId: string): Array<string | undefined> {
   log("処理中 (" + rowNumber + "行目): " + parsedRow.eventTitle);
   if (parsedRow.calendarEventId) {
     try {
-      Calendar.Events.remove(calendarId, parsedRow.calendarEventId);
+      getCalendarService_().Events.remove(calendarId, parsedRow.calendarEventId);
       log("  削除完了: " + (parsedRow.eventTitle || "(タイトルなし)") + " (ID: " + parsedRow.calendarEventId + ")");
     } catch (e) {
-      log("  削除に失敗しました (" + rowNumber + "行目 / " + (parsedRow.eventTitle || "(タイトルなし)") + "): " + e);
+      log("  削除に失敗しました (" + rowNumber + "行目 / " + (parsedRow.eventTitle || "(タイトルなし)") + "): " + String(e));
     }
     return [""];
   }
@@ -105,12 +113,15 @@ function deleteRowCalendarEvent_(parsedRow, rowNumber, calendarId) {
 }
 
 /** 補助関数: イベントシートをもとに説明文を組み立てる */
-function buildEventDescriptionFromMaster_(title, eventMap, eventColumns) {
+function buildEventDescriptionFromMaster_(title: string, eventMap: EventMap | undefined, eventColumns: EventColumn[] | undefined): string {
+  if (!eventMap || !eventColumns) {
+    return "";
+  }
   const eventRow = eventMap[title];
   if (!eventRow) {
     return "";
   }
-  const lines = [];
+  const lines: string[] = [];
 
   for (let i = 0; i < eventColumns.length; i++) {
     const column = eventColumns[i];
@@ -141,7 +152,7 @@ function buildEventDescriptionFromMaster_(title, eventMap, eventColumns) {
 }
 
 /** 補助関数: 連続する同一キー列の説明文を統合できる場合は1行を返す */
-function buildMergedDescriptionLine_(column, nextColumn, eventRow) {
+function buildMergedDescriptionLine_(column: EventColumn, nextColumn: EventColumn, eventRow: CellValue[]): string | null {
   const pairTypes = [column.type, nextColumn.type];
   const leftValue = normalizeCellText_(eventRow[column.columnIndex]);
   const rightValue = normalizeCellText_(eventRow[nextColumn.columnIndex]);
@@ -169,12 +180,12 @@ function buildMergedDescriptionLine_(column, nextColumn, eventRow) {
 }
 
 /** 補助関数: 2つの型が順不同で一致するかを返す */
-function isSameTypes_(pairTypes, expectedTypeA, expectedTypeB) {
+function isSameTypes_(pairTypes: string[], expectedTypeA: string, expectedTypeB: string): boolean {
   return pairTypes.includes(expectedTypeA) && pairTypes.includes(expectedTypeB);
 }
 
 /** 補助関数: xId の先頭 @ を除去し、表示・リンク用IDに正規化する */
-function normalizeXIdForHandle_(xId) {
+function normalizeXIdForHandle_(xId: CellValue | null | undefined): string {
   const normalized = normalizeCellText_(xId);
   if (!normalized) {
     return "";
@@ -183,8 +194,8 @@ function normalizeXIdForHandle_(xId) {
 }
 
 /** 補助関数: 1行分のカレンダー登録ペイロードを作成する */
-function buildCalendarEventResource_(parsedRow, description, timeZone) {
-  const startDateObj = parsedRow.startsOn;
+function buildCalendarEventResource_(parsedRow: ParsedCalendarRow, description: string, timeZone: string): CalendarEventBuildResult {
+  const startDateObj = parsedRow.startsOn as Date;
   const untilDateObj = parsedRow.endsOn || new Date(2099, 11, 31);
 
   const recurrenceInfo = buildRecurrenceInfo_(parsedRow, startDateObj, untilDateObj);
@@ -193,12 +204,12 @@ function buildCalendarEventResource_(parsedRow, description, timeZone) {
   const recurrence = parsedRow.repeatRule.type !== "single" && rrule ? [rrule] : null;
 
   const startDateTime = combineDateAndTime_(effectiveStartDateObj, parsedRow.startsAtTime);
-  let endDateTime = combineDateAndTime_(effectiveStartDateObj, parsedRow.endsAtTime);
+  const endDateTime = combineDateAndTime_(effectiveStartDateObj, parsedRow.endsAtTime);
   if (endDateTime.getTime() <= startDateTime.getTime()) {
     endDateTime.setDate(endDateTime.getDate() + 1);
   }
 
-  const event = {
+  const event: GoogleAppsScript.Calendar.Schema.Event = {
     summary: parsedRow.eventTitle,
     description: description,
     start: {
@@ -221,33 +232,34 @@ function buildCalendarEventResource_(parsedRow, description, timeZone) {
 }
 
 /** 補助関数: 予定の更新/新規登録を行い、予定ID列へ書き戻す予定IDを返す */
-function upsertCalendarEventAndReturnId_(parsedRow, event, rrule, calendarId) {
+function upsertCalendarEventAndReturnId_(parsedRow: ParsedCalendarRow, event: GoogleAppsScript.Calendar.Schema.Event, rrule: string, calendarId: string): Array<string | undefined> {
+  const calendarService = getCalendarService_();
   if (parsedRow.calendarEventId) {
     try {
-      Calendar.Events.update(event, calendarId, parsedRow.calendarEventId);
+      calendarService.Events.update(event, calendarId, parsedRow.calendarEventId);
       log("  更新完了: " + parsedRow.eventTitle + " / " + rrule);
       return [parsedRow.calendarEventId];
     } catch (e) {
-      log("  更新に失敗したため新規登録します (" + parsedRow.eventTitle + "): " + e);
-      const createdEventOnUpdateError = Calendar.Events.insert(event, calendarId);
+      log("  更新に失敗したため新規登録します (" + parsedRow.eventTitle + "): " + String(e));
+      const createdEventOnUpdateError = calendarService.Events.insert(event, calendarId);
       log("  新規登録完了: " + parsedRow.eventTitle + " / " + rrule);
       return [createdEventOnUpdateError.id];
     }
   }
 
-  const createdEvent = Calendar.Events.insert(event, calendarId);
+  const createdEvent = calendarService.Events.insert(event, calendarId);
   log("  新規登録完了: " + parsedRow.eventTitle + " / " + rrule);
   return [createdEvent.id];
 }
 
 /** 補助関数: 日付からRRULE用の曜日コード（MO, TU, WE...）を返す */
-function getIcalDayCode_(date) {
+function getIcalDayCode_(date: Date): string {
   const codes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
   return codes[date.getDay()];
 }
 
 /** 補助関数: 行データから RRULE と DTSTART 補正値を組み立てる */
-function buildRecurrenceInfo_(parsedRow, startDateObj, untilDateObj) {
+function buildRecurrenceInfo_(parsedRow: ParsedCalendarRow, startDateObj: Date, untilDateObj: Date): RecurrenceInfo {
   let rrule = "";
   let effectiveStartDateObj = startDateObj;
 
@@ -264,7 +276,7 @@ function buildRecurrenceInfo_(parsedRow, startDateObj, untilDateObj) {
       effectiveStartDateObj = findFirstOccurrenceByMonthDay_(startDateObj, parsedRow.repeatMonthDays.values);
       break;
     case "monthlyByNthWeekday": {
-      const byDayList = [];
+      const byDayList: string[] = [];
       parsedRow.repeatWeekdayCodes.values.forEach(function (dayCode) {
         parsedRow.repeatWeekNumbers.values.forEach(function (weekNumber) {
           byDayList.push(String(weekNumber) + dayCode);
@@ -291,9 +303,9 @@ function buildRecurrenceInfo_(parsedRow, startDateObj, untilDateObj) {
 }
 
 /** 補助関数: 日付部分(dateObj)と時刻部分(timeObj)を合成したDateを返す */
-function combineDateAndTime_(dateObj, timeObj) {
+function combineDateAndTime_(dateObj: Date, timeObj: ParsedTime | null): Date {
   const combined = new Date(dateObj);
-  const time = timeObj && typeof timeObj.hours === "number" ? timeObj : parseTimeValue_(timeObj);
+  const time = timeObj || { hours: 0, minutes: 0, seconds: 0, extraDays: 0 };
   combined.setHours(time.hours, time.minutes, time.seconds, 0);
   if (time.extraDays) {
     combined.setDate(combined.getDate() + time.extraDays);
@@ -302,14 +314,14 @@ function combineDateAndTime_(dateObj, timeObj) {
 }
 
 /** 補助関数: RRULEのUNTILに使うUTC形式（yyyyMMddTHHmmssZ）の文字列を返す */
-function formatUntilUtc_(dateObj) {
+function formatUntilUtc_(dateObj: Date): string {
   const endOfDay = new Date(dateObj);
   endOfDay.setHours(23, 59, 59, 0);
   return Utilities.formatDate(endOfDay, "UTC", "yyyyMMdd'T'HHmmss'Z'");
 }
 
 /** 補助関数: 開始日以降で、指定した曜日コード群のいずれかに最初に一致する日を返す（週次用） */
-function findFirstOccurrenceByWeekday_(startDateObj, dayCodes) {
+function findFirstOccurrenceByWeekday_(startDateObj: Date, dayCodes: string[]): Date {
   const codeSet = new Set(dayCodes);
   const d = new Date(startDateObj);
   for (let i = 0; i < 7; i++) {
@@ -322,7 +334,7 @@ function findFirstOccurrenceByWeekday_(startDateObj, dayCodes) {
 }
 
 /** 補助関数: 開始日以降で、指定した「日にち」群のいずれかに最初に一致する日を返す（月次・BYMONTHDAY用） */
-function findFirstOccurrenceByMonthDay_(startDateObj, monthDays) {
+function findFirstOccurrenceByMonthDay_(startDateObj: Date, monthDays: number[]): Date {
   const daySet = new Set(monthDays);
   const d = new Date(startDateObj);
   for (let i = 0; i < 62; i++) {
@@ -335,7 +347,7 @@ function findFirstOccurrenceByMonthDay_(startDateObj, monthDays) {
 }
 
 /** 補助関数: 開始日以降で、指定した「第n◯曜日」の組み合わせに最初に一致する日を返す（月次・BYDAY+週番号用） */
-function findFirstOccurrenceByNthWeekday_(startDateObj, weeks, dayCodes) {
+function findFirstOccurrenceByNthWeekday_(startDateObj: Date, weeks: number[], dayCodes: string[]): Date {
   const weekSet = new Set(weeks);
   const codeSet = new Set(dayCodes);
   const d = new Date(startDateObj);
@@ -350,3 +362,4 @@ function findFirstOccurrenceByNthWeekday_(startDateObj, weeks, dayCodes) {
   }
   return startDateObj;
 }
+

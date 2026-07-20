@@ -5,34 +5,34 @@ const EVENT_MASTER_TYPE_ROW = 2;
 const EVENT_MASTER_DATA_START_ROW = 3;
 
 /** 補助関数: イベントシートを読み込み、タイトルマップを返す */
-function loadEventMasterContext_() {
+function loadEventMasterContext_(): EventMasterContext {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   if (!book) {
-    throw "スプレッドシートが見つかりません。";
+    throw new Error("スプレッドシートが見つかりません。");
   }
   const eventsSheet = book.getSheetByName(EVENTS_SHEET_NAME);
   if (!eventsSheet) {
-    throw "イベントシートが見つかりません。";
+    throw new Error("イベントシートが見つかりません。");
   }
   const lastColumn = eventsSheet.getLastColumn();
-  const headerAndTypeRows = lastColumn > 0
+  const headerAndTypeRows: CellValue[][] = lastColumn > 0
     ? eventsSheet.getRange(EVENT_MASTER_HEADER_ROW, 1, EVENT_MASTER_TYPE_ROW, lastColumn).getValues()
     : [[], []];
   const eventHeaders = headerAndTypeRows[0] || [];
   const eventFieldTypes = headerAndTypeRows[1] || [];
-  const eventColumns = eventHeaders.map(function (header, columnIndex) {
+  const eventColumns: EventColumn[] = eventHeaders.map(function (header, columnIndex) {
     return {
       key: normalizeCellText_(header),
       type: normalizeEventFieldType_(eventFieldTypes[columnIndex]),
       columnIndex: columnIndex
     };
   });
-  const eventsRows = lastColumn > 0 && eventsSheet.getLastRow() >= EVENT_MASTER_DATA_START_ROW
+  const eventsRows: CellValue[][] = lastColumn > 0 && eventsSheet.getLastRow() >= EVENT_MASTER_DATA_START_ROW
     ? eventsSheet.getRange(EVENT_MASTER_DATA_START_ROW, 1, eventsSheet.getLastRow() - EVENT_MASTER_DATA_START_ROW + 1, lastColumn).getValues()
     : [];
   validateEventTitles_(eventsRows);
   validateEventPairColumnsAndRows_(eventColumns, eventsRows);
-  const eventMap = {};
+  const eventMap: EventMap = {};
   eventsRows.forEach(function (row) {
     const key = row[0] == null ? "" : String(row[0]).trim();
     if (key) {
@@ -47,7 +47,7 @@ function loadEventMasterContext_() {
 }
 
 /** 補助関数: イベントシート1行から display オブジェクトを作る */
-function buildDisplayFromEventRow_(eventRow, eventColumns) {
+function buildDisplayFromEventRow_(eventRow: CellValue[] | undefined, eventColumns: EventColumn[]): EventDisplay {
   const platformText = getEventFieldValue_(eventRow, eventColumns, "プラットフォーム");
   const attributes = buildEventAttributesFromRow_(eventRow, eventColumns);
 
@@ -61,8 +61,8 @@ function buildDisplayFromEventRow_(eventRow, eventColumns) {
 }
 
 /** 補助関数: イベントマスタ（イベントシート全行）をイベント名キーの辞書にする */
-function buildEventMasterDictionary_(master) {
-  return Object.keys(master.eventMap).reduce(function (acc, title) {
+function buildEventMasterDictionary_(master: EventMasterContext): Record<string, EventMasterEntry> {
+  return Object.keys(master.eventMap).reduce(function (acc: Record<string, EventMasterEntry>, title) {
     const display = buildDisplayFromEventRow_(master.eventMap[title], master.eventColumns);
     acc[title] = Object.assign({ title: title }, display);
     return acc;
@@ -70,13 +70,13 @@ function buildEventMasterDictionary_(master) {
 }
 
 /** 補助関数: イベントシートの型定義セルを正規化する */
-function normalizeEventFieldType_(typeValue) {
+function normalizeEventFieldType_(typeValue: CellValue | null | undefined): string {
   const normalizedType = normalizeCellText_(typeValue);
   return normalizedType || "text";
 }
 
 /** 補助関数: イベントシート1行から属性配列を作る */
-function buildEventAttributesFromRow_(eventRow, eventColumns) {
+function buildEventAttributesFromRow_(eventRow: CellValue[] | undefined, eventColumns: EventColumn[]): EventAttribute[] {
   if (!eventRow) {
     return [];
   }
@@ -85,7 +85,7 @@ function buildEventAttributesFromRow_(eventRow, eventColumns) {
     .filter(function (column) {
       return column.key && !isEventDisplayBaseField_(column.key);
     })
-    .map(function (column) {
+    .map(function (column): EventAttribute | null {
       const value = normalizeCellText_(eventRow[column.columnIndex]);
       if (!value) {
         return null;
@@ -96,16 +96,16 @@ function buildEventAttributesFromRow_(eventRow, eventColumns) {
         value: value
       };
     })
-    .filter(Boolean);
+    .filter((attribute): attribute is EventAttribute => attribute !== null);
 }
 
 /** 補助関数: displayトップレベルの基本項目かどうかを返す */
-function isEventDisplayBaseField_(key) {
+function isEventDisplayBaseField_(key: string): boolean {
   return ["イベント名", "開催日", "時間", "インスタンス", "プラットフォーム"].includes(key);
 }
 
 /** 補助関数: 指定キーの最初の値を返す */
-function getEventFieldValue_(eventRow, eventColumns, key) {
+function getEventFieldValue_(eventRow: CellValue[] | undefined, eventColumns: EventColumn[], key: string): string {
   if (!eventRow) {
     return "";
   }
@@ -124,7 +124,7 @@ function getEventFieldValue_(eventRow, eventColumns, key) {
 }
 
 /** 補助関数: 型ごとの表示用文字列に整形する */
-function formatEventFieldValue_(type, value) {
+function formatEventFieldValue_(type: string, value: string): string {
   if (type === "xId" && value.charAt(0) !== "@") {
     return "@" + value;
   }
@@ -132,7 +132,7 @@ function formatEventFieldValue_(type, value) {
 }
 
 /** 補助関数: 区切り文字付きテキストを配列化する */
-function splitListText_(text) {
+function splitListText_(text: CellValue | null | undefined): string[] {
   const normalized = text == null ? "" : String(text).trim();
   if (!normalized) {
     return [];
@@ -141,21 +141,21 @@ function splitListText_(text) {
 }
 
 /** 補助関数: {hours, minutes} を HH:mm 文字列へ変換する */
-function formatTimeText_(timeObj) {
+function formatTimeText_(timeObj: ParsedTime): string {
   const hours = String(timeObj.hours).padStart(2, "0");
   const minutes = String(timeObj.minutes).padStart(2, "0");
   return hours + ":" + minutes;
 }
 
 /** 補助関数: 先月1日の 00:00:00 を返す */
-function getPreviousMonthStart_() {
+function getPreviousMonthStart_(): Date {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
 }
 
 /** 補助関数: イベント名列の重複を検証する */
-function validateEventTitles_(eventsRows) {
-  const titleCountMap = {};
+function validateEventTitles_(eventsRows: CellValue[][]): void {
+  const titleCountMap: Record<string, number> = {};
   eventsRows.forEach(function (row) {
     const key = row[0] == null ? "" : String(row[0]).trim();
     if (!key) {
@@ -171,3 +171,4 @@ function validateEventTitles_(eventsRows) {
     throwInputValidationError_();
   }
 }
+

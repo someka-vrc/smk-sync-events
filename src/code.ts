@@ -1,13 +1,12 @@
 /** エントリーポイント：Googleカレンダーへの同期 */
-function syncEventsToCalendar() {
+function syncEventsToCalendar(): void {
   const timeZone = "Asia/Tokyo";
 
   log("Googleカレンダーへの反映を開始します。");
   flushLogToSheet();
 
-  /** @type SpreadsheetApp.Range | null */
-  let dataRange = null;
-  let backgrounds = null;
+  let dataRange: GoogleAppsScript.Spreadsheet.Range | null = null;
+  let backgrounds: (string | null)[][] | null = null;
   try {
     const config = getConfig_();
     const syncContext = loadCalendarSyncContext_(config);
@@ -38,7 +37,7 @@ function syncEventsToCalendar() {
 }
 
 /** エントリーポイント：対象カレンダーのすべての予定を削除する */
-function clearAllCalendarEvents() {
+function clearAllCalendarEvents(): void {
   const ui = SpreadsheetApp.getUi();
   const response = ui.alert("カレンダーからすべての予定が削除されます。続行しますか？", ui.ButtonSet.OK_CANCEL);
   if (response !== ui.Button.OK) {
@@ -46,14 +45,15 @@ function clearAllCalendarEvents() {
   }
 
   const config = getConfig_();
+  const calendarService = getCalendarService_();
 
   log("全件削除を開始します。");
   flushLogToSheet();
   try {
-    let pageToken;
+    let pageToken: string | undefined;
     let deletedCount = 0;
     do {
-      const listResponse = Calendar.Events.list(config.calendarId, {
+      const listResponse = calendarService.Events.list(config.calendarId, {
         maxResults: 250,
         pageToken: pageToken,
         singleEvents: false,
@@ -62,10 +62,10 @@ function clearAllCalendarEvents() {
       const items = listResponse.items || [];
       items.forEach(function (event) {
         try {
-          Calendar.Events.remove(config.calendarId, event.id);
+          calendarService.Events.remove(config.calendarId, event.id as string);
           deletedCount++;
         } catch (e) {
-          log("削除に失敗しました: " + (event.id || "(unknown)") + " - " + e);
+          log("削除に失敗しました: " + (event.id || "(unknown)") + " - " + String(e));
         }
         if (deletedCount % 5 === 0) {
           log(deletedCount + " 件完了");
@@ -85,7 +85,7 @@ function clearAllCalendarEvents() {
 }
 
 /** エントリーポイント：直近スケジュールをGitHubリポジトリに書き込む */
-function updateJsonAndPublish() {
+function updateJsonAndPublish(): void {
   log("処理を開始します。");
   flushLogToSheet();
   try {
@@ -93,7 +93,7 @@ function updateJsonAndPublish() {
     validatePublishInputs_();
 
     const events = fetchUpcomingEvents_(config.calendarId, config.upcomingDaysAhead);
-    const publishedJson = buildPublishedJson_(events);
+    const publishedJson = JSON.stringify(buildPublished_(events), null, 2);
 
     publishToGitHub_(publishedJson, config, config.githubJsonPath);
 
@@ -109,7 +109,7 @@ function updateJsonAndPublish() {
 }
 
 /** エントリーポイント：トリガー設定（初回に一度だけ手動実行する） */
-function setupTrigger() {
+function setupTrigger(): void {
   log("トリガーを設定します。");
   flushLogToSheet();
   try {
@@ -130,7 +130,7 @@ function setupTrigger() {
 }
 
 /** エントリーポイント：トリガー削除 */
-function removeTrigger() {
+function removeTrigger(): void {
   log("トリガーを解除します。");
   flushLogToSheet();
   try {
@@ -144,3 +144,4 @@ function removeTrigger() {
     flushLogToSheet();
   }
 }
+

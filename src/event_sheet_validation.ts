@@ -1,8 +1,8 @@
 /** 補助関数: イベントシートのURL/Xペア列定義と入力値を検証する */
-function validateEventPairColumnsAndRows_(eventColumns, eventsRows) {
-  const pairContexts = [];
-  const visited = {};
-  const errorMessages = [];
+function validateEventPairColumnsAndRows_(eventColumns: EventColumn[], eventsRows: CellValue[][]): void {
+  const pairContexts: PairColumnContext[] = [];
+  const visited: Record<number, boolean> = {};
+  const errorMessages: string[] = [];
 
   for (let i = 0; i < eventColumns.length; i++) {
     const column = eventColumns[i];
@@ -52,12 +52,12 @@ function validateEventPairColumnsAndRows_(eventColumns, eventsRows) {
 }
 
 /** 補助関数: URL/Xペア型かどうかを返す */
-function isPairType_(type) {
+function isPairType_(type: string): boolean {
   return ["linkText", "linkUrl", "xName", "xId"].includes(type);
 }
 
 /** 補助関数: 指定列の隣接列にペア定義がある場合はそのインデックスを返す */
-function findAdjacentPairColumnIndex_(eventColumns, index) {
+function findAdjacentPairColumnIndex_(eventColumns: EventColumn[], index: number): number {
   const column = eventColumns[index];
   const expectedPairType = getExpectedPairType_(column.type);
   if (!expectedPairType) {
@@ -78,7 +78,7 @@ function findAdjacentPairColumnIndex_(eventColumns, index) {
 }
 
 /** 補助関数: 対になる型を返す */
-function getExpectedPairType_(type) {
+function getExpectedPairType_(type: string): string {
   if (type === "linkText") {
     return "linkUrl";
   }
@@ -95,13 +95,13 @@ function getExpectedPairType_(type) {
 }
 
 /** 補助関数: 列定義がペア不成立のときのログ文言を返す */
-function buildUnpairedColumnMessage_(column) {
+function buildUnpairedColumnMessage_(column: EventColumn): string {
   const columnNo = column.columnIndex + 1;
   return "イベントシートの列定義不正: " + column.key + "（" + column.type + " / " + columnNo + "列目）に対応するペア列が隣接していません。";
 }
 
 /** 補助関数: 片側未入力のペアに対するログ文言を返す */
-function buildHalfFilledPairMessage_(pairContext, rowNumber, leftValue, rightValue) {
+function buildHalfFilledPairMessage_(pairContext: PairColumnContext, rowNumber: number, leftValue: string, rightValue: string): string {
   const leftType = pairContext.leftColumn.type;
   const rightType = pairContext.rightColumn.type;
 
@@ -111,3 +111,4 @@ function buildHalfFilledPairMessage_(pairContext, rowNumber, leftValue, rightVal
 
   return "イベントシート " + rowNumber + "行目: 「" + pairContext.key + "」の " + rightType + " が未入力です。（" + leftType + " のみ入力されています）";
 }
+

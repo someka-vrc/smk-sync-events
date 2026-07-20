@@ -16,15 +16,15 @@
  *   - Repository access: 対象リポジトリ。 `Only select repositories` を選択し、対象プロジェクトを選択
  *   - Permissions: 与える許可。 Add Permissions をクリックして `Contents` を選択し、 Access には `Read and write` を指定
  * 
- * @typedef {Object} AppConfig
- * @property {string} calendarId CALENDAR_ID 対象のGoogleカレンダーID ex)abcdefg1234567890@group.calendar.google.com
- * @property {string} githubToken GITHUB_TOKEN GitHubのFine-grained PAT ex)github_pat_11ABCDEFG0abcdefghijklmn_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
- * @property {string} githubOwner GITHUB_OWNER GitHubリポジトリのオーナー名 ex)someka-vrc
- * @property {string} githubRepo GITHUB_REPO GitHubリポジトリ名 ex)smk-vrc-calendar
- * @property {string} githubBranch GITHUB_BRANCH 対象のブランチ名（デフォルト: 'main'） ex)main
- * @property {number} upcomingDaysAhead UPCOMING_DAYS_AHEAD 直近何日分のイベントを取得するか ex)7
- * @property {string} githubJsonPath GITHUB_JSON_PATH リポジトリ内の書き込み先ファイルパス ex)data/events.json
- * @property {number} uploadIntervalMin UPLOAD_INTERVAL_MIN jsonファイルを自動アップロードする間隔（分） ex)30
+ * AppConfig の各プロパティ（型定義は types.ts を参照）:
+ * - calendarId CALENDAR_ID 対象のGoogleカレンダーID ex)abcdefg1234567890@group.calendar.google.com
+ * - githubToken GITHUB_TOKEN GitHubのFine-grained PAT ex)github_pat_11ABCDEFG0abcdefghijklmn_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+ * - githubOwner GITHUB_OWNER GitHubリポジトリのオーナー名 ex)someka-vrc
+ * - githubRepo GITHUB_REPO GitHubリポジトリ名 ex)smk-vrc-calendar
+ * - githubBranch GITHUB_BRANCH 対象のブランチ名（デフォルト: 'main'） ex)main
+ * - upcomingDaysAhead UPCOMING_DAYS_AHEAD 直近何日分のイベントを取得するか ex)7
+ * - githubJsonPath GITHUB_JSON_PATH リポジトリ内の書き込み先ファイルパス ex)data/events.json
+ * - uploadIntervalMin UPLOAD_INTERVAL_MIN jsonファイルを自動アップロードする間隔（分） ex)30
  */
 
 /**
@@ -32,10 +32,9 @@
  * 必須プロパティが不足している場合はエラーをスローします。
  * 
  * @private
- * @returns {AppConfig} 設定情報のオブジェクト
  * @throws {Error} 必須のスクリプトプロパティが設定されていない場合
  */
-function getConfig_() {
+function getConfig_(): AppConfig {
   const sp = PropertiesService.getScriptProperties();
   const required = [
     'CALENDAR_ID',
@@ -43,8 +42,8 @@ function getConfig_() {
     'GITHUB_JSON_PATH', 'UPCOMING_DAYS_AHEAD',
     'UPLOAD_INTERVAL_MIN'
   ];
-  const values = {};
-  const missing = [];
+  const values: Record<string, string | null> = {};
+  const missing: string[] = [];
 
   required.forEach(key => {
     const v = sp.getProperty(key);
@@ -57,13 +56,13 @@ function getConfig_() {
   }
 
   return {
-    calendarId: values.CALENDAR_ID,
+    calendarId: values.CALENDAR_ID as string,
     upcomingDaysAhead: Number(values.UPCOMING_DAYS_AHEAD),
-    githubToken: values.GITHUB_TOKEN,
-    githubOwner: values.GITHUB_OWNER,
-    githubRepo: values.GITHUB_REPO,
+    githubToken: values.GITHUB_TOKEN as string,
+    githubOwner: values.GITHUB_OWNER as string,
+    githubRepo: values.GITHUB_REPO as string,
     githubBranch: sp.getProperty('GITHUB_BRANCH') || 'main',
-    githubJsonPath: values.GITHUB_JSON_PATH,
+    githubJsonPath: values.GITHUB_JSON_PATH as string,
     uploadIntervalMin: Number(values.UPLOAD_INTERVAL_MIN)
   };
 }

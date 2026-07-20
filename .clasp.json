@@ -1,6 +1,6 @@
 {
   "scriptId": "1s9rSWOBPbOxbh-k9AEXx2R7SehSfc1uGs3EMkMsFhSYTWNDEGpafW-Cr",
-  "rootDir": "./src",
+  "rootDir": "./out",
   "scriptExtensions": [
     ".js",
     ".gs"

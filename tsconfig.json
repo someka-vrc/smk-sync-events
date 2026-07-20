@@ -1,0 +1,30 @@
+{
+  // Google Apps Script (clasp) 向け設定。
+  // GASは各.gsファイルを1つの共有グローバルスコープとして実行するため、
+  // import/export は使用せず、ここでも "module" を指定しない（moduleDetection は既定の"auto"のまま）。
+  // これにより import/export のないファイルはグローバルスクリプトとして扱われ、
+  // ファイルをまたいだ関数・変数参照がそのまま型チェックされる。
+  "compilerOptions": {
+    // File Layout
+    // clasp は .ts をそのまま push できないため、.ts の隣に .js をコンパイル出力する。
+    // .claspignore 側で .ts を除外し、コンパイル済みの .js のみを push 対象にする。
+    "rootDir": "./src",
+    "outDir": "./out",
+
+    // Environment Settings
+    // GAS(V8ランタイム)が概ねサポートするバージョンに合わせる
+    "target": "ES2019",
+    "lib": ["ES2019"],
+    "types": ["google-apps-script"],
+
+    // Style Options
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+
+    // Recommended Options
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  }
+}
+

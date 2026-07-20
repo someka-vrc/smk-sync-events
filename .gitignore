@@ -1,0 +1,4 @@
+node_modules/
+
+# tsc の出力（src/*.ts から生成される clasp push 対象の .js）
+out/**/*.js

@@ -1,15 +1,15 @@
 /** 補助関数: セル値を比較・パースしやすい文字列に正規化する */
-function normalizeCellText_(value) {
+function normalizeCellText_(value: CellValue | null | undefined): string {
   return value == null ? "" : String(value).trim();
 }
 
 /** 補助関数: 入力エラー時の共通例外を投げる */
-function throwInputValidationError_() {
+function throwInputValidationError_(): never {
   throw new Error("入力エラーがありました。詳細はログシートを確認してください");
 }
 
 /** 補助関数: 予定表シートのバリデーション背景色をリセットし、更新用オブジェクトを返す */
-function resetCalendarValidationBackgrounds_(sheet) {
+function resetCalendarValidationBackgrounds_(sheet: GoogleAppsScript.Spreadsheet.Sheet): CalendarValidationBackgroundContext {
   const backgrounds = createCalendarValidationBackgrounds_();
   const dataRange = sheet.getRange(2, 1, MAX_ROWS, COLS_SIZE);
   dataRange.setBackgrounds(backgrounds);
@@ -20,20 +20,20 @@ function resetCalendarValidationBackgrounds_(sheet) {
 }
 
 /** 補助関数: 予定表の背景配列を作成する */
-function createCalendarValidationBackgrounds_() {
+function createCalendarValidationBackgrounds_(): (string | null)[][] {
   return new Array(MAX_ROWS).fill(null)
-    .map(function () { return new Array(COLS_SIZE).fill(null); });
+    .map(function (): (string | null)[] { return new Array(COLS_SIZE).fill(null); });
 }
 
 /** 補助関数: 予定表行配列を一括でパースする */
-function parseCalendarRows_(rows) {
+function parseCalendarRows_(rows: CellValue[][]): ParsedCalendarRow[] {
   return rows.map(function (row) {
     return parseCalendarRow_(row);
   });
 }
 
 /** 補助関数: 予定表の全行バリデーションを行い、エラー有無を返す */
-function validateParsedCalendarRows_(parsedRows, backgrounds, bgError) {
+function validateParsedCalendarRows_(parsedRows: ParsedCalendarRow[], backgrounds: (string | null)[][], bgError: string): boolean {
   let hasValidationError = false;
 
   parsedRows.forEach(function (parsedRow, index) {
@@ -50,7 +50,7 @@ function validateParsedCalendarRows_(parsedRows, backgrounds, bgError) {
 }
 
 /** 補助関数: 未入力と形式不正を切り分けた自然なバリデーション文言を返す */
-function getValidationMessage_(fieldLabel, rawText, emptySuffix, invalidSuffix) {
+function getValidationMessage_(fieldLabel: string, rawText: string, emptySuffix: string, invalidSuffix: string): string {
   const normalizedText = normalizeCellText_(rawText);
   if (!normalizedText) {
     return `${fieldLabel}${emptySuffix}`;
@@ -59,8 +59,8 @@ function getValidationMessage_(fieldLabel, rawText, emptySuffix, invalidSuffix) 
 }
 
 /** 補助関数: スプレッドシートの日付値を Date または null に変換する */
-function parseDateValue_(dateValue) {
-  if (dateValue instanceof Date && !isNaN(dateValue)) {
+function parseDateValue_(dateValue: CellValue | null | undefined): Date | null {
+  if (dateValue instanceof Date && !isNaN(dateValue.getTime())) {
     return new Date(dateValue);
   }
 
@@ -69,8 +69,8 @@ function parseDateValue_(dateValue) {
     return null;
   }
 
-  const parsedDate = new Date(dateValue);
-  if (isNaN(parsedDate)) {
+  const parsedDate = new Date(text);
+  if (isNaN(parsedDate.getTime())) {
     return null;
   }
 
@@ -78,7 +78,7 @@ function parseDateValue_(dateValue) {
 }
 
 /** 補助関数: 整数セルを範囲付きでパースする */
-function parseIntegerValue_(value, minValue, maxValue) {
+function parseIntegerValue_(value: CellValue | null | undefined, minValue: number, maxValue: number): number | null {
   const text = normalizeCellText_(value);
   if (!text || !/^[-]?\d+$/.test(text)) {
     return null;
@@ -93,14 +93,14 @@ function parseIntegerValue_(value, minValue, maxValue) {
 }
 
 /** 補助関数: 区切り文字で並んだ整数セルを配列としてパースする */
-function parseIntegerListValue_(value, minValue, maxValue) {
+function parseIntegerListValue_(value: CellValue | null | undefined, minValue: number, maxValue: number): IntegerListResult {
   const text = normalizeCellText_(value);
   if (!text) {
     return { values: [], isValid: true };
   }
 
   const tokens = text.split(/[\s,、]+/).filter(Boolean);
-  const values = [];
+  const values: number[] = [];
   let isValid = true;
 
   tokens.forEach(function (token) {
@@ -124,15 +124,15 @@ function parseIntegerListValue_(value, minValue, maxValue) {
 }
 
 /** 補助関数: 曜日テキストを iCal 用コード配列としてパースする */
-function parseWeekdayCodes_(text) {
+function parseWeekdayCodes_(text: string): WeekdayCodesResult {
   const normalizedText = normalizeCellText_(text);
   if (!normalizedText) {
     return { values: [], isValid: true };
   }
 
-  const map = { "日": "SU", "月": "MO", "火": "TU", "水": "WE", "木": "TH", "金": "FR", "土": "SA" };
+  const map: Record<string, string> = { "日": "SU", "月": "MO", "火": "TU", "水": "WE", "木": "TH", "金": "FR", "土": "SA" };
   const tokens = normalizedText.split(/[\s,、]+/).filter(Boolean);
-  const values = [];
+  const values: string[] = [];
   let isValid = true;
 
   tokens.forEach(function (token) {
@@ -151,7 +151,7 @@ function parseWeekdayCodes_(text) {
 }
 
 /** 補助関数: 繰り返し単位を正規化し、内部判定用の型に変換する */
-function parseRepeatUnitValue_(text) {
+function parseRepeatUnitValue_(text: string): RepeatRule {
   const normalizedText = normalizeCellText_(text);
 
   switch (normalizedText) {
@@ -171,18 +171,8 @@ function parseRepeatUnitValue_(text) {
 }
 
 /** 補助関数: スプレッドシートの時刻値を {hours, minutes, seconds, extraDays} に変換する */
-function parseTimeValue_(timeObj) {
-  const parsedTime = parseTimeValueOrNull_(timeObj);
-  if (parsedTime) {
-    return parsedTime;
-  }
-
-  return { hours: 0, minutes: 0, seconds: 0, extraDays: 0 };
-}
-
-/** 補助関数: スプレッドシートの時刻値を {hours, minutes, seconds, extraDays} に変換する */
-function parseTimeValueOrNull_(timeObj) {
-  if (timeObj instanceof Date && !isNaN(timeObj)) {
+function parseTimeValueOrNull_(timeObj: CellValue | null | undefined): ParsedTime | null {
+  if (timeObj instanceof Date && !isNaN(timeObj.getTime())) {
     return {
       hours: timeObj.getHours(),
       minutes: timeObj.getMinutes(),
@@ -222,7 +212,7 @@ function parseTimeValueOrNull_(timeObj) {
 }
 
 /** 補助関数: 行データを一度だけパースして、以降の処理で共通利用できる形にする */
-function parseCalendarRow_(row) {
+function parseCalendarRow_(row: CellValue[]): ParsedCalendarRow {
   const eventTitle = normalizeCellText_(row[COL_TITLE]);
   const startDateText = normalizeCellText_(row[COL_STARTDATE]);
   const endDateText = normalizeCellText_(row[COL_ENDDATE]);
@@ -268,7 +258,7 @@ function parseCalendarRow_(row) {
 }
 
 /** 補助関数: 行データのバリデーションを行い、結果を返す */
-function validateParsedRow_(parsedRow, index, backgrounds, bgError) {
+function validateParsedRow_(parsedRow: ParsedCalendarRow, index: number, backgrounds: (string | null)[][], bgError: string): boolean {
   let isValidRow = true;
   const rowNumber = index + 2;
 
