@@ -60,12 +60,13 @@ function buildDisplayFromEventRow_(eventRow, eventColumns) {
   };
 }
 
-/** 補助関数: イベントマスタ（イベントシート全行）を配列化する */
-function buildEventMasterList_(master) {
-  return Object.keys(master.eventMap).map(function (title) {
+/** 補助関数: イベントマスタ（イベントシート全行）をイベント名キーの辞書にする */
+function buildEventMasterDictionary_(master) {
+  return Object.keys(master.eventMap).reduce(function (acc, title) {
     const display = buildDisplayFromEventRow_(master.eventMap[title], master.eventColumns);
-    return Object.assign({ title: title }, display);
-  });
+    acc[title] = Object.assign({ title: title }, display);
+    return acc;
+  }, {});
 }
 
 /** 補助関数: イベントシートの型定義セルを正規化する */

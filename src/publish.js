@@ -37,7 +37,7 @@ function buildPublishedJson_(events) {
       generatedAt: new Date().toISOString(),
       upcomingDaysAhead: getConfig_().upcomingDaysAhead
     },
-    events: buildEventMasterList_(master),
+    events: buildEventMasterDictionary_(master),
     recurrence: recurrenceEntries,
     upcoming: buildUpcomingEntries_(events, master),
     recurrence_udon: buildRecurrenceUdonEntries_(recurrenceEntries)
