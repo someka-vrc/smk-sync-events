@@ -1,0 +1,68 @@
+/**
+ * 
+ * スクリプトプロパティ
+ * 
+ * スクリプトプロパティを事前に設定してください。
+ * （プロジェクトの設定 → スクリプト プロパティ）
+ * 
+ * GitHubでの準備：
+ * - Publicリポジトリを1個作る
+ * - Fine-grained PAT(Personal Access Token)発行
+ *   - Settings（自分のアカウント） → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token
+ *   - Token name: 識別しやすい名前 ex)リポジトリ名-gas
+ *   - Description: 説明 ex)kemo-caleに書き込むgasに与える
+ *   - Resource owner: 自分
+ *   - Expiration: 有効期限。任意で長くしてもよいが無期限は非推奨
+ *   - Repository access: 対象リポジトリ。 `Only select repositories` を選択し、対象プロジェクトを選択
+ *   - Permissions: 与える許可。 Add Permissions をクリックして `Contents` を選択し、 Access には `Read and write` を指定
+ * 
+ * AppConfig の各プロパティ（型定義は types.ts を参照）:
+ * - calendarId CALENDAR_ID 対象のGoogleカレンダーID ex)abcdefg1234567890@group.calendar.google.com
+ * - githubToken GITHUB_TOKEN GitHubのFine-grained PAT ex)github_pat_11ABCDEFG0abcdefghijklmn_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+ * - githubOwner GITHUB_OWNER GitHubリポジトリのオーナー名 ex)someka-vrc
+ * - githubRepo GITHUB_REPO GitHubリポジトリ名 ex)smk-vrc-calendar
+ * - githubBranch GITHUB_BRANCH 対象のブランチ名（デフォルト: 'main'） ex)main
+ * - upcomingDaysAhead UPCOMING_DAYS_AHEAD 直近何日分のイベントを取得するか ex)7
+ * - githubJsonPath GITHUB_JSON_PATH リポジトリ内の書き込み先ファイルパス ex)data/events.json
+ * - uploadIntervalMin UPLOAD_INTERVAL_MIN jsonファイルを自動アップロードする間隔（分） ex)30
+ */
+
+/**
+ * スクリプトプロパティから設定情報を取得し、検証したオブジェクトを返します。
+ * 必須プロパティが不足している場合はエラーをスローします。
+ * 
+ * @private
+ * @throws {Error} 必須のスクリプトプロパティが設定されていない場合
+ */
+function getConfig_(): AppConfig {
+  const sp = PropertiesService.getScriptProperties();
+  const required = [
+    'CALENDAR_ID',
+    'GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO',
+    'GITHUB_JSON_PATH', 'UPCOMING_DAYS_AHEAD',
+    'UPLOAD_INTERVAL_MIN'
+  ];
+  const values: Record<string, string | null> = {};
+  const missing: string[] = [];
+
+  required.forEach(key => {
+    const v = sp.getProperty(key);
+    if (!v) missing.push(key);
+    values[key] = v;
+  });
+
+  if (missing.length > 0) {
+    throw new Error(`スクリプトプロパティが設定されていません ${missing.join(', ')}。プロジェクトの設定 → スクリプト プロパティ で設定してください。`);
+  }
+
+  return {
+    calendarId: values.CALENDAR_ID as string,
+    upcomingDaysAhead: Number(values.UPCOMING_DAYS_AHEAD),
+    githubToken: values.GITHUB_TOKEN as string,
+    githubOwner: values.GITHUB_OWNER as string,
+    githubRepo: values.GITHUB_REPO as string,
+    githubBranch: sp.getProperty('GITHUB_BRANCH') || 'main',
+    githubJsonPath: values.GITHUB_JSON_PATH as string,
+    uploadIntervalMin: Number(values.UPLOAD_INTERVAL_MIN)
+  };
+}
