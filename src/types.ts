@@ -216,9 +216,9 @@ interface EventDisplay {
   dateText: string;
   /** 時間の表示用テキスト（"HH:mm"形式） */
   timeText: string;
-  /** プラットフォーム（区切り文字で分割済みの配列。例: ["PC", "Android", "iOS"]） */
+  /** プラットフォーム（区切り文字で分割済みの配列。例: ["Discord", "VRChat"]） */
   platform: string[];
-  /** インスタンス情報の表示用テキスト。Group / Group+ / Group Public / Friends+ / Friends */
+  /** インスタンス情報の表示用テキスト */
   instance: string;
   /** 上記以外の個別属性一覧 */
   attributes: EventAttribute[];
@@ -305,5 +305,7 @@ interface PublishedData {
   recurrence: RecurrenceEntry[];
   /** 直近予定（Googleカレンダーから取得した実インスタンス）の一覧 */
   upcoming: UpcomingEntry[];
+  /** recurrence を曜日別・パターン別に再分類したもの（U#向け） */
+  recurrence_udon: RecurrenceUdonBuckets;
 }
 

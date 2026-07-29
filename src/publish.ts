@@ -39,10 +39,79 @@ function buildPublished_(events: GoogleAppsScript.Calendar.CalendarEvent[]): Pub
     },
     events: buildEventMasterDictionary_(master),
     recurrence: recurrenceEntries,
-    upcoming: buildUpcomingEntries_(events, master)
+    upcoming: buildUpcomingEntries_(events, master),
+    recurrence_udon: buildRecurrenceUdonEntries_(recurrenceEntries)
   };
 
   return data;
+}
+
+/** 補助関数: U#で扱いやすい繰り返し予定（recurrence_udon）を組み立てる */
+function buildRecurrenceUdonEntries_(recurrenceEntries: RecurrenceEntry[]): RecurrenceUdonBuckets {
+  const buckets: RecurrenceUdonBuckets = {
+    MO: [],
+    TU: [],
+    WE: [],
+    TH: [],
+    FR: [],
+    SA: [],
+    SU: [],
+    daily: [],
+    monthlyByMonthDay: [],
+    single: []
+  };
+
+  recurrenceEntries.forEach(function (entry) {
+    const ruleType = entry.repeatRuleType;
+
+    if (ruleType === "weekly" || ruleType === "monthlyByNthWeekday") {
+      const weekdayCodes = Array.isArray(entry.repeatWeekdayCodes)
+        ? entry.repeatWeekdayCodes
+        : [];
+
+      if (!weekdayCodes.length) {
+        buckets.daily.push(entry);
+        return;
+      }
+
+      weekdayCodes.forEach(function (code) {
+        if (code in buckets) {
+          buckets[code as keyof Pick<RecurrenceUdonBuckets, "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU">].push(entry);
+        }
+      });
+      return;
+    }
+
+    if (ruleType === "daily") {
+      buckets.daily.push(entry);
+      return;
+    }
+
+    if (ruleType === "monthlyByMonthDay") {
+      buckets.monthlyByMonthDay.push(entry);
+      return;
+    }
+
+    if (ruleType === "single") {
+      buckets.single.push(entry);
+      return;
+    }
+
+    buckets.daily.push(entry);
+  });
+
+  sortRecurrenceBucketByWeekday_(buckets.MO);
+  sortRecurrenceBucketByWeekday_(buckets.TU);
+  sortRecurrenceBucketByWeekday_(buckets.WE);
+  sortRecurrenceBucketByWeekday_(buckets.TH);
+  sortRecurrenceBucketByWeekday_(buckets.FR);
+  sortRecurrenceBucketByWeekday_(buckets.SA);
+  sortRecurrenceBucketByWeekday_(buckets.SU);
+  sortRecurrenceBucketDaily_(buckets.daily);
+  sortRecurrenceBucketMonthlyByMonthDay_(buckets.monthlyByMonthDay);
+  sortRecurrenceBucketSingle_(buckets.single);
+
+  return buckets;
 }
 
 /** 補助関数: "HH:mm[:ss]" 形式の時刻文字列を秒に変換する */
@@ -111,6 +180,126 @@ function compareNumberArrayLexicographically_(aValues: number[], bValues: number
     return 1;
   }
   return 0;
+}
+
+/** 補助関数: weekday系（weekly / monthlyByNthWeekday）を時刻→週番号でソートする */
+function sortRecurrenceBucketByWeekday_(items: RecurrenceEntry[]): void {
+  items.sort(function (a, b) {
+    const aTime = parseTimeTextToSeconds_(a.startsAtTime);
+    const bTime = parseTimeTextToSeconds_(b.startsAtTime);
+    if (aTime < bTime) {
+      return -1;
+    }
+    if (aTime > bTime) {
+      return 1;
+    }
+
+    const weekNumbersResult = compareNumberArrayLexicographically_(
+      a.repeatWeekNumbers,
+      b.repeatWeekNumbers
+    );
+    if (weekNumbersResult !== 0) {
+      return weekNumbersResult;
+    }
+
+    const titleResult = compareTitle_(a, b);
+    if (titleResult !== 0) {
+      return titleResult;
+    }
+
+    if (a.startsAt < b.startsAt) {
+      return -1;
+    }
+    if (a.startsAt > b.startsAt) {
+      return 1;
+    }
+    return 0;
+  });
+}
+
+/** 補助関数: daily を時刻でソートする */
+function sortRecurrenceBucketDaily_(items: RecurrenceEntry[]): void {
+  items.sort(function (a, b) {
+    const aTime = parseTimeTextToSeconds_(a.startsAtTime);
+    const bTime = parseTimeTextToSeconds_(b.startsAtTime);
+    if (aTime < bTime) {
+      return -1;
+    }
+    if (aTime > bTime) {
+      return 1;
+    }
+
+    const titleResult = compareTitle_(a, b);
+    if (titleResult !== 0) {
+      return titleResult;
+    }
+
+    if (a.startsAt < b.startsAt) {
+      return -1;
+    }
+    if (a.startsAt > b.startsAt) {
+      return 1;
+    }
+    return 0;
+  });
+}
+
+/** 補助関数: monthlyByMonthDay を日付→時刻でソートする */
+function sortRecurrenceBucketMonthlyByMonthDay_(items: RecurrenceEntry[]): void {
+  items.sort(function (a, b) {
+    const aMonthDay = Array.isArray(a.repeatMonthDays) && a.repeatMonthDays.length
+      ? Math.min.apply(null, a.repeatMonthDays)
+      : Number.POSITIVE_INFINITY;
+    const bMonthDay = Array.isArray(b.repeatMonthDays) && b.repeatMonthDays.length
+      ? Math.min.apply(null, b.repeatMonthDays)
+      : Number.POSITIVE_INFINITY;
+    if (aMonthDay < bMonthDay) {
+      return -1;
+    }
+    if (aMonthDay > bMonthDay) {
+      return 1;
+    }
+
+    const aTime = parseTimeTextToSeconds_(a.startsAtTime);
+    const bTime = parseTimeTextToSeconds_(b.startsAtTime);
+    if (aTime < bTime) {
+      return -1;
+    }
+    if (aTime > bTime) {
+      return 1;
+    }
+
+    const titleResult = compareTitle_(a, b);
+    if (titleResult !== 0) {
+      return titleResult;
+    }
+
+    if (a.startsAt < b.startsAt) {
+      return -1;
+    }
+    if (a.startsAt > b.startsAt) {
+      return 1;
+    }
+    return 0;
+  });
+}
+
+/** 補助関数: single を日付時刻でソートする */
+function sortRecurrenceBucketSingle_(items: RecurrenceEntry[]): void {
+  items.sort(function (a, b) {
+    if (a.startsAt < b.startsAt) {
+      return -1;
+    }
+    if (a.startsAt > b.startsAt) {
+      return 1;
+    }
+
+    const titleResult = compareTitle_(a, b);
+    if (titleResult !== 0) {
+      return titleResult;
+    }
+    return 0;
+  });
 }
 
 /** 補助関数: 直近予定（upcoming）の配列を組み立てる。イベントマスタに存在しないものは除外する */
