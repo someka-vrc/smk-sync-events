@@ -216,9 +216,9 @@ interface EventDisplay {
   dateText: string;
   /** 時間の表示用テキスト（"HH:mm"形式） */
   timeText: string;
-  /** プラットフォーム（区切り文字で分割済みの配列。例: ["Discord", "VRChat"]） */
+  /** プラットフォーム（区切り文字で分割済みの配列。。Group / Group+ / Group Public / Friends+ / Friends */
   platform: string[];
-  /** インスタンス情報の表示用テキスト */
+  /** インスタンス情報の表示用テキスト。Group / Group+ / Group Public / Friends+ / Friends */
   instance: string;
   /** 上記以外の個別属性一覧 */
   attributes: EventAttribute[];
